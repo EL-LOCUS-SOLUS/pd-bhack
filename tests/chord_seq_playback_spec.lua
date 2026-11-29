@@ -193,4 +193,65 @@ paged:in_1_play()
 paged:playing_clock()
 assert(notation.ctx.chords_rest_positions[1].index == 1, "replay must display the first page")
 
+local onsets = { 9.730299934744835, 16.7, 16.538914293050766, 38.707640022039413, 49.8702, 61.203 }
+local payload = { onsets }
+package.loaded.bhack.dddd = {
+	new_from_id = function(_, _, id)
+		assert(id == "<test>")
+		return {
+			get_table = function()
+				return payload
+			end,
+		}
+	end,
+}
+local next_delay, finish_delay, last_error
+paged.playclock = {
+	delay = function(_, delay)
+		next_delay = delay
+	end,
+	unset = function()
+		next_delay = nil
+	end,
+}
+paged.clear_after_play = {
+	delay = function(_, delay)
+		finish_delay = delay
+	end,
+	unset = function()
+		finish_delay = nil
+	end,
+}
+paged.error = function(_, message)
+	last_error = message
+end
+paged:in_1_stop()
+paged.CHORDS = chords
+paged:in_2_dddd({ "<test>" })
+assert(not last_error, "parenthesized dddd onset lists must be accepted")
+
+paged:in_1_bpm({ 240 })
+local notes_before = note_updates
+paged:in_1_play()
+payload = { 0, 1, 2, 3, 4, 5 }
+paged:in_2_dddd({ "<test>" })
+local elapsed = 0
+for _, index in ipairs({ 1, 3, 2, 4, 5, 6 }) do
+	elapsed = elapsed + next_delay
+	assert(math.abs(elapsed - onsets[index]) < 1e-9, "each onset must be an absolute, fractional offset from play")
+	paged:playing_clock()
+	assert(paged.entry.index == index, "each onset must play the corresponding chord")
+end
+assert(
+	note_updates == notes_before + #chords * 3,
+	"all chord notes must play, even for onsets within the same millisecond"
+)
+assert(finish_delay == 250, "explicit onsets must preserve the last chord's tempo-based duration")
+
+paged:in_1_play()
+assert(next_delay == 0, "a new valid list must take effect on the next play")
+paged:in_2_clear()
+paged:in_1_play()
+assert(next_delay == 1, "clear must restore tempo-based playback on the next run")
+
 print("chord_seq_playback_spec.lua: all tests passed")

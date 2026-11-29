@@ -16,6 +16,7 @@ _G.pd = {
 
 local created_scores = 0
 local emitted
+local onset_payload
 package.loaded.bhack = {
 	utils = {
 		n2m = function(pitch)
@@ -44,6 +45,14 @@ package.loaded.bhack = {
 		},
 	},
 	dddd = {
+		new_from_id = function(_, _, id)
+			assert(id == "<onsets>")
+			return {
+				get_table = function()
+					return onset_payload
+				end,
+			}
+		end,
 		new = function(_, _, atoms)
 			return {
 				depth = 1,
@@ -110,5 +119,48 @@ assert(instance.svg == "<svg/>", "the replacement score must render before it is
 assert(created_scores == 1, "a valid update must build one replacement score")
 assert(repaint_count == 1, "a valid update must repaint the object")
 assert(emitted.type == "chord-seq" and emitted.chords[1].notes[1].pitch == "D4")
+
+local function send_onsets(times)
+	onset_payload = times
+	instance:in_2_dddd({ "<onsets>" })
+end
+
+last_error = nil
+send_onsets({ 9.73 })
+assert(not last_error, "a flat dddd onset list must be accepted")
+
+send_onsets({ -1 })
+assert(last_error:find("nonnegative", 1, true), "negative milliseconds must be rejected")
+
+local score_before = instance.Score
+last_error = nil
+instance:in_1_list({ "E4", "F4" })
+assert(not last_error and instance.Score == score_before, "a new chord count must wait for matching onsets")
+assert(created_scores == 1 and repaint_count == 1, "an incomplete pair must leave the current score displayed")
+instance:in_1_play()
+assert(last_error:find("expected 2, received 1", 1, true), "play must report an unresolved count mismatch")
+
+last_error = nil
+send_onsets({ 3.25, 8.5 })
+assert(not last_error and #emitted.chords == 2, "matching onsets must activate the waiting chords")
+assert(created_scores == 2 and repaint_count == 2, "a completed pair must replace the score once")
+
+score_before = instance.Score
+send_onsets({ 7, 9, 12 })
+instance:in_1_list({ "G4" })
+assert(not last_error and instance.Score == score_before, "either inlet can wait for the other to match")
+instance:in_1_play()
+assert(last_error:find("expected 1, received 3", 1, true), "play must report the latest counts from both inlets")
+
+last_error = nil
+instance:in_1_list({ "G4", "A4", "B4" })
+assert(not last_error and #emitted.chords == 3, "matching chords must activate the waiting onsets")
+
+instance:in_1_list({ "C5" })
+assert(#emitted.chords == 3, "the last matched score must remain available while the next pair is incomplete")
+instance:in_2_clear()
+assert(#emitted.chords == 1, "clear must load the waiting chords with tempo-based timing")
+instance:in_1_list({ "D4", "E4" })
+assert(#emitted.chords == 2, "tempo-based timing must accept new sequence lengths immediately")
 
 print("chord_seq_payload_spec.lua: all tests passed")
