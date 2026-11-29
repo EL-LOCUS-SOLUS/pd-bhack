@@ -2,6 +2,9 @@ local b_note = pd.Class:new():register("bhack.note")
 local bhack = require("bhack")
 local chords = require("score/functions/chords")
 local render_preview = require("score/draw/chord_preview")
+local pd_layout = require("score/compatibility/pd_layout")
+
+pd_layout.install_preview(b_note)
 
 local WIDTH, HEIGHT = 60, 52
 
@@ -26,11 +29,12 @@ end
 function b_note:initialize(_, args)
 	self.inlets, self.outlets = 1, 1
 	self:set_size(WIDTH, HEIGHT)
-	return not args or #args == 0 or store_note(self, args)
+	args = pd_layout.initialize_preview(self, args)
+	return args ~= nil and (#args == 0 or store_note(self, args))
 end
 
 function b_note:paint(g)
-	self.svg = self.svg or render_preview(self.note and { notes = { self.note } }, WIDTH, HEIGHT)
+	self.svg = self.svg or render_preview(self.note and { notes = { self.note } }, WIDTH, HEIGHT, self.current_clef_key)
 	g:set_color(247, 247, 247)
 	g:fill_all()
 	g:draw_svg(self.svg, 0, 0)

@@ -1,5 +1,77 @@
 local constants = require("score/score-objects/constants")
+local clef_keys = { "g", "f", "c", "percussion", "gf", "gg", "ff", "ggf", "gff", "ggff" }
+local clef_names = { g = "Treble", f = "Bass", c = "Alto", percussion = "Percussion" }
 
+-- ─────────────────────────────────────
+local function set_clef(object, raw)
+	local key = tostring(raw or ""):lower()
+	if not constants.CLEF_CONFIGS[key] then
+		object:error("Invalid clef: " .. tostring(raw))
+		return
+	end
+	object.current_clef_key = key
+	return key
+end
+
+-- ─────────────────────────────────────
+local function add_clef_property(p, current_key)
+	local options, selected = {}, 1
+	for index, key in ipairs(clef_keys) do
+		options[index] = clef_names[key] or key
+		if key == current_key then
+			selected = index
+		end
+	end
+	p:add_combo("Clef", "notation_clef", selected, options)
+end
+
+-- ─────────────────────────────────────
+local function select_clef(object, index)
+	local key = clef_keys[index]
+	if key then
+		object:in_1_clef({ key })
+	end
+end
+
+-- ─────────────────────────────────────
+local function initialize_preview(object, args)
+	if args and args[1] == "-clef" then
+		if set_clef(object, args[2]) then
+			return { table.unpack(args, 3) }
+		end
+		return
+	end
+	object.current_clef_key = "g"
+	return args or {}
+end
+
+-- ─────────────────────────────────────
+local function install_preview(class)
+	function class:in_1_clef(args)
+		local key = set_clef(self, args and args[1])
+		if not key then
+			return
+		end
+		self.svg = nil
+		if self.get_args and self.set_args then
+			local creation_args = self:get_args()
+			local first_pitch = creation_args[1] == "-clef" and 3 or 1
+			self:set_args({ "-clef", key, table.unpack(creation_args, first_pitch) })
+		end
+		self:repaint()
+	end
+
+	if pd._set_propertiesfn then
+		function class:properties(p)
+			p:new_frame("Notation", 1)
+			add_clef_property(p, self.current_clef_key)
+		end
+
+		class.notation_clef = select_clef
+	end
+end
+
+-- ─────────────────────────────────────
 local function number_in_range(value, minimum)
 	local number = tonumber(value)
 	if number and number >= minimum and number < math.huge then
@@ -7,16 +79,19 @@ local function number_in_range(value, minimum)
 	end
 end
 
+-- ─────────────────────────────────────
 local function dimension(value)
 	local number = number_in_range(value, 1)
 	return number and math.floor(number)
 end
 
+-- ─────────────────────────────────────
 local function positive_number(value)
 	local number = number_in_range(value, 0)
 	return number and number > 0 and number or nil
 end
 
+-- ─────────────────────────────────────
 local function new_score_like(object, score_api)
 	local score = score_api.Score:new(object.width, object.height)
 	local previous = object.Score
@@ -32,6 +107,7 @@ local function new_score_like(object, score_api)
 	return score
 end
 
+-- ─────────────────────────────────────
 local function initialize(object, score, args, default_width, default_height)
 	args = args or {}
 	local index = 1
@@ -77,7 +153,7 @@ local function redraw(object)
 end
 
 -- ─────────────────────────────────────
-local function install(class)
+local function install(class, with_clef)
 	function class:in_1_size(args)
 		local width = dimension(args and args[1]) or self.width
 		local height = dimension(args and args[2]) or self.height
@@ -106,13 +182,10 @@ local function install(class)
 	end
 
 	function class:in_1_clef(args)
-		local raw = args and args[1]
-		local key = tostring(raw or ""):lower()
-		if not constants.CLEF_CONFIGS[key] then
-			self:error("Invalid clef: " .. tostring(raw))
+		local key = set_clef(self, args and args[1])
+		if not key then
 			return
 		end
-		self.current_clef_key = key
 		self.clef_override = key
 		self.Score.clef_name_or_key = key
 		redraw(self)
@@ -120,12 +193,20 @@ local function install(class)
 
 	if pd._set_propertiesfn then
 		function class:properties(p)
-			p:new_frame("Notation", 5)
+			p:new_frame("Notation", with_clef and 6 or 5)
 			p:add_int("Object width (px)", "notation_width", self.width, 1)
 			p:add_int("Object height (px)", "notation_height", self.height, 1)
 			p:add_float("Staff size (px)", "notation_staff_size", self.Score.staff_size, 0)
 			p:add_float("Staff gap (spaces)", "notation_staff_gap", self.Score.staff_gap, 0)
 			p:add_float("BPM", "notation_bpm", self.Score:get_bpm(), 1)
+
+			if with_clef then
+				add_clef_property(p, self.current_clef_key)
+			end
+		end
+
+		if with_clef then
+			class.notation_clef = select_clef
 		end
 
 		function class:notation_bpm(bpm)
@@ -150,4 +231,10 @@ local function install(class)
 	end
 end
 
-return { initialize = initialize, install = install, new_score_like = new_score_like }
+return {
+	initialize = initialize,
+	install = install,
+	new_score_like = new_score_like,
+	initialize_preview = initialize_preview,
+	install_preview = install_preview,
+}

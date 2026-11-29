@@ -1,7 +1,7 @@
 #N canvas 0 0 485 582 10;
 #X declare -lib xlab;
 #X obj 3 4 declare -lib xlab;
-#X obj 5 95 bhack.musicxml;
+#X obj 5 85 bhack.musicxml;
 #X msg 5 34 read /home/neimog/Documents/MuseScore4/Scores/score.musicxml;
 #X msg 23 60 getdata;
 #X obj 63 211 bhack.iterate;
@@ -22,7 +22,9 @@
 #X msg 20 353 size 450 80;
 #X obj 327 239 expr random(-7 \, 7);
 #X msg 14 315 play;
+#X obj 110 67 bhack.voice;
 #X connect 1 0 6 0;
+#X connect 1 0 22 0;
 #X connect 2 0 1 0;
 #X connect 3 0 1 0;
 #X connect 4 0 8 0;

@@ -1,50 +1,83 @@
 local b_set = pd.Class:new():register("bhack.set")
 local bhack = require("bhack")
 
+-- ─────────────────────────────────────
 function b_set:initialize(_, args)
-	local field = args and args[1]
-	local field_type = type(field)
-	if not args or #args ~= 1 or (field_type ~= "string" and field_type ~= "number") or field ~= field then
-		self:error("[bhack.set] expected one field name or index")
+	if not args or #args == 0 then
+		self:error("[bhack.set] expected field names or indices")
 		return false
 	end
-	self.inlets, self.outlets = 2, 1
-	self.field = field
+
+	for _, field in ipairs(args) do
+		local field_type = type(field)
+
+		if (field_type ~= "string" and field_type ~= "number") or field ~= field then
+			self:error("[bhack.set] invalid field name or index")
+			return false
+		end
+	end
+
+	self.fields = args
+	self.values = {}
+
+	self.inlets = #args + 1
+	self.outlets = 1
+
 	return true
 end
 
+-- ─────────────────────────────────────
 function b_set:in_1_dddd(atoms)
-	if self.value == nil then
-		self:error("[bhack.set] send a value to the right inlet first")
+	for i, field in ipairs(self.fields) do
+		if self.values[i] == nil then
+			self:error("[bhack.set] missing value for " .. tostring(field))
+			return
+		end
+	end
+
+	local dddd = bhack.dddd:new_from_id(self, atoms[1])
+
+	if not dddd then
+		self:error("[bhack.set] invalid dddd")
 		return
 	end
-	local data = bhack.dddd:new_from_id(self, atoms[1]):get_table()
+
+	local data = dddd:get_table()
+
 	if type(data) ~= "table" then
 		self:error("[bhack.set] expected a dddd table")
 		return
 	end
-	data[self.field] = self.value
+
+	for i, field in ipairs(self.fields) do
+		data[field] = self.values[i]
+	end
+
 	bhack.dddd:new_from_table(self, data):output(1)
 end
 
-function b_set:in_2_symbol(value)
-	self.value = value
-end
+-- ─────────────────────────────────────
+function b_set:in_n(inlet, selector, atoms)
+	if inlet == 1 then
+		self:error("[bhack.set] expected dddd")
+		return
+	end
 
-b_set.in_2_float = b_set.in_2_symbol
+	local index = inlet - 1
 
-function b_set:in_2_list(atoms)
-	self.value = bhack.dddd:new(self, atoms):get_table()
-end
+	if selector == "float" or selector == "symbol" then
+		self.values[index] = atoms[1]
+	elseif selector == "dddd" then
+		local dddd = bhack.dddd:new_from_id(self, atoms[1])
 
-function b_set:in_2_dddd(atoms)
-	self.value = bhack.dddd:new_from_id(self, atoms[1]):get_table()
-end
-
-function b_set:in_2(selector, atoms)
-	if #atoms == 0 then
-		self:in_2_symbol(selector)
+		if dddd then
+			self.values[index] = dddd:get_table()
+		end
+	elseif selector == "list" then
+		self.values[index] = bhack.dddd:new(self, atoms):get_table()
+	elseif #atoms == 0 then
+		self.values[index] = selector
 	else
-		self:in_2_list({ selector, table.unpack(atoms) })
+		self.values[index] = bhack.dddd:new(self, { selector, table.unpack(atoms) }):get_table()
 	end
 end

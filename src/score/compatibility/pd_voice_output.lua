@@ -16,6 +16,7 @@ local function output_part(object, selector, payload)
 	end
 end
 
+-- ─────────────────────────────────────
 local function output_parts(object, material)
 	local sequence = { type = "chord-seq", chords = {} }
 	for i, chord in ipairs(material.chords or {}) do

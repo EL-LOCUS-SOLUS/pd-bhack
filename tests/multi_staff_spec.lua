@@ -31,6 +31,8 @@ local bhack = require("bhack")
 local glyph = require("score/draw/utils").getGlyph
 assert(loadfile("src/bhack.voice.pd_lua"))()
 assert(loadfile("src/bhack.chord-seq.pd_lua"))()
+assert(loadfile("src/bhack.note.pd_lua"))()
+assert(loadfile("src/bhack.chord.pd_lua"))()
 
 local function create(name, args)
 	local object = setmetatable({
@@ -40,6 +42,9 @@ local function create(name, args)
 		set_args = function(self, atoms)
 			self.saved_args = atoms
 		end,
+		get_args = function(self)
+			return self.saved_args or args or {}
+		end,
 		repaint = function() end,
 		error = function(_, message)
 			error(message)
@@ -47,6 +52,33 @@ local function create(name, args)
 	}, { __index = classes[name] })
 	assert(object:initialize(name, args or {}))
 	return object
+end
+
+local function properties(object)
+	local fields = {}
+	local function add_field(_, _, callback, value)
+		fields[callback] = value
+	end
+	object:properties({
+		new_frame = function() end,
+		add_int = add_field,
+		add_float = add_field,
+		add_combo = function(_, _, callback, selected, options)
+			fields[callback] = { selected = selected, options = options }
+		end,
+	})
+	return fields
+end
+
+local function choose_clef(object, name)
+	local clef = properties(object).notation_clef
+	for index, option in ipairs(clef.options) do
+		if option == name then
+			object:notation_clef(index)
+			return
+		end
+	end
+	error("Clef missing from Properties: " .. name)
 end
 
 local function near(actual, expected)
@@ -168,11 +200,7 @@ for _, name in ipairs({ "bhack.voice", "bhack.chord-seq" }) do
 	near(ctx.staves[2].top - ctx.staves[1].bottom, 27)
 	near(ctx.glyph.scale, original_scale)
 
-	local fields = {}
-	local function add_field(_, _, callback, value)
-		fields[callback] = value
-	end
-	object:properties({ new_frame = function() end, add_int = add_field, add_float = add_field })
+	local fields = properties(object)
 	assert(fields.notation_width == 100 and fields.notation_height == 80)
 	assert(fields.notation_staff_size == 6 and fields.notation_staff_gap == 4.5)
 	assert(fields.notation_bpm == 120)
@@ -187,6 +215,12 @@ for _, name in ipairs({ "bhack.voice", "bhack.chord-seq" }) do
 	assert(reopened.Score.staff_size == 8 and reopened.Score.staff_gap == 7 and reopened.current_clef_key == "ggff")
 	if voice then
 		assert(reopened.midiplayback == false, "preserve the playback creation option")
+	else
+		local clef = fields.notation_clef
+		assert(clef.options[clef.selected] == "ggff")
+		choose_clef(object, "Bass")
+		assert(ctx.clef_key == "f" and ctx.chords[1] == chord)
+		assert(create(name, object.saved_args).current_clef_key == "f")
 	end
 	object:in_1_clef({ "c" })
 	assert(#lines_in(object.Score:getsvg(), "staff") == 5)
@@ -197,6 +231,31 @@ for _, name in ipairs({ "bhack.voice", "bhack.chord-seq" }) do
 			assert(note.letter == "G" and note.accidental == "#" and note.octave == 4)
 		end
 	end
+end
+
+local graphics = { set_color = function() end, fill_all = function() end, draw_svg = function() end }
+for name, args in pairs({ ["bhack.note"] = { "C#4", "X" }, ["bhack.chord"] = { "E1", "C4", "G6" } }) do
+	local object = create(name, args)
+	object:paint(graphics)
+	assert(object.svg:find(glyph("gClef").d, 1, true))
+	local clef = properties(object).notation_clef
+	assert(clef.options[clef.selected] == "Treble")
+
+	choose_clef(object, "Bass")
+	object:paint(graphics)
+	assert(object.svg:find(glyph("fClef").d, 1, true))
+	if name == "bhack.note" then
+		assert(object.svg:find(glyph("noteheadXBlack").d, 1, true))
+	end
+
+	choose_clef(object, "ggff")
+	local reopened = create(name, object.saved_args)
+	reopened:paint(graphics)
+	clef = properties(reopened).notation_clef
+	assert(clef.options[clef.selected] == "ggff")
+	assert(table.concat(object.saved_args, " ", 3) == table.concat(args, " "))
+	local lines = lines_in(reopened.svg, "staff")
+	assert(#lines == 20 and lines[1] > 0 and lines[#lines] < reopened.pd_height)
 end
 
 print("multi_staff_spec.lua: all tests passed")

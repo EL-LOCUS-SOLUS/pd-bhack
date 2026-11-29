@@ -18,11 +18,6 @@ function b_voice:initialize(_, args)
 	self.outlets = 2
 	self.mouse_inside = false
 
-	-- pd.post(tostring(pd.bg_color()[1]))
-	-- pd.post(tostring(pd.fg_color()[1]))
-	-- pd.post(tostring(pd.gop_color()[1]))
-	-- pd.post(tostring(pd.flavor()))
-
 	-- Material
 	self.chords_raw = { { "C4" }, { "C4" }, { "C4" } }
 	self.CHORDS = {
@@ -88,11 +83,13 @@ local function matching_tie(chord, note, tie_field)
 	return false
 end
 
+-- ─────────────────────────────────────
 local function note_attacks(note, previous_chord)
 	return not previous_chord
 		or (not previous_chord.is_tied and not (note.tie_stop and matching_tie(previous_chord, note, "tie_start")))
 end
 
+-- ─────────────────────────────────────
 function b_voice:midiout()
 	local entry, previous = self.entry, self.previous_entry
 	if self.midiplayback then
@@ -311,6 +308,7 @@ local function render_window_start(measure_index, total_measures)
 	return math.min(candidate, last_start)
 end
 
+-- ─────────────────────────────────────
 function b_voice:show_playback_entry(entry, tick)
 	local bounds = self.rendered_chords[entry.chord]
 	if not bounds or bounds.playbar_x > self.width * 0.9 then
@@ -414,47 +412,6 @@ local function build_full_score_svg(obj)
 end
 
 --╭─────────────────────────────────────╮
---│           Mouse Moviment            │
---╰─────────────────────────────────────╯
-function b_voice:receive(sel, atoms)
-	local key = atoms[1]
-	if key == 32 then
-		if self.is_playing then
-			self:in_1_stop()
-		else
-			self:in_1_play()
-		end
-	elseif key == 72 or key == 104 or key == 76 or key == 108 then
-		local playable = self.timeline.playable
-		if #playable == 0 then
-			return
-		end
-		local tick = window_start_tick(self) + self.playbar_position
-		local current_index = self.playbar_entry_index or (first_entry_at_or_after(playable, tick + 1) - 1)
-
-		local direction = (key == 72 or key == 104) and -1 or 1
-		local target_index = math.max(1, math.min(#playable, current_index + direction))
-		if target_index ~= current_index then
-			self:in_1_playbarpos({ target_index })
-		end
-	end
-end
-
--- ─────────────────────────────────────
-function b_voice:mouse_enter(x, y)
-	self.mouse_receiver = pd.Receive:new():register(self, "#key", "receive")
-	self.mouse_inside = true
-	self:repaint(3)
-end
-
--- ─────────────────────────────────────
-function b_voice:mouse_exit(x, y)
-	self.mouse_receiver:destruct()
-	self.mouse_inside = false
-	self:repaint(3)
-end
-
---╭─────────────────────────────────────╮
 --│           Object Methods            │
 --╰─────────────────────────────────────╯
 function b_voice:refresh_score_view(svg)
@@ -466,6 +423,7 @@ function b_voice:refresh_score_view(svg)
 	self:repaint()
 end
 
+-- ─────────────────────────────────────
 local function reset_playback_position(self)
 	self.entry = nil
 	self.previous_entry = nil
@@ -474,6 +432,7 @@ local function reset_playback_position(self)
 	self.playbar_entry_index = nil
 end
 
+-- ─────────────────────────────────────
 function b_voice:load_playback_score(svg)
 	local sounding = self.is_playing and self.entry
 	self.timeline = build_playback_timeline(self.Score.ctx)
@@ -543,6 +502,7 @@ local function rhythm_material(self, tree, chords)
 	}
 end
 
+-- ─────────────────────────────────────
 local function apply_chord_sequence(self, value)
 	local sequence, err
 	if type(value.chords) == "table" and next(value.chords) == nil then
@@ -571,6 +531,7 @@ local function apply_chord_sequence(self, value)
 	self:load_playback_score(svg)
 end
 
+-- ─────────────────────────────────────
 local function apply_voice_payload(self, dddd)
 	local t = dddd and dddd:get_table()
 	if type(t) ~= "table" then
@@ -642,6 +603,7 @@ function b_voice:in_1_dddd(atoms)
 	apply_voice_payload(self, dddd)
 end
 
+-- ─────────────────────────────────────
 local function accept_tagged_data(self, atoms)
 	if atoms[1] ~= "dddd" or type(atoms[2]) ~= "string" then
 		self:error("[bhack.voice] expected dddd after the selector")
@@ -658,6 +620,7 @@ function b_voice:in_1_list(atoms)
 	apply_voice_payload(self, bhack.dddd:new(self, atoms))
 end
 
+-- ─────────────────────────────────────
 local function update_ranges(self, field, ranges)
 	local updated, err = self.Score["set_" .. field](self.Score, ranges)
 	if not updated then
@@ -667,6 +630,7 @@ local function update_ranges(self, field, ranges)
 	self:refresh_score_view()
 end
 
+-- ─────────────────────────────────────
 local function append_range(self, field, range)
 	local ranges = {}
 	for i, existing in ipairs(self.Score.ctx[field] or {}) do
@@ -676,20 +640,28 @@ local function append_range(self, field, range)
 	update_ranges(self, field, ranges)
 end
 
+-- ─────────────────────────────────────
 function b_voice:in_1_slur(atoms)
 	append_range(self, "slurs", atoms)
 end
 
+-- ─────────────────────────────────────
 function b_voice:in_1_slurs(atoms)
 	update_ranges(self, "slurs", bhack.dddd:new(self, atoms):get_table())
 end
 
+-- ─────────────────────────────────────
 for selector, kind in pairs(hairpin_types) do
 	b_voice["in_1_" .. selector] = function(self, atoms)
-		append_range(self, "hairpins", { kind = kind, start_index = atoms[1], end_index = atoms[2], placement = atoms[3] })
+		append_range(
+			self,
+			"hairpins",
+			{ kind = kind, start_index = atoms[1], end_index = atoms[2], placement = atoms[3] }
+		)
 	end
 end
 
+-- ─────────────────────────────────────
 function b_voice:in_1_hairpins(atoms)
 	update_ranges(self, "hairpins", bhack.dddd:new(self, atoms):get_table())
 end
@@ -835,95 +807,6 @@ function b_voice:in_1_midiplayback(atoms)
 end
 
 -- ─────────────────────────────────────
-function b_voice:export_txt(path)
-	local fullpath = resolve_export_path(self, path)
-	local chords = self.Score:get_all_chords()
-
-	local score = {}
-	local bpm = self.Score:get_bpm()
-	score[#score + 1] = table.concat({ "BPM", bpm }, " ")
-	score[#score + 1] = "\n"
-
-	score[#score + 1] = table.concat({ "ONNXMODEL", '"flute.onnx"' }, " ")
-	score[#score + 1] = "\n"
-
-	score[#score + 1] = table.concat({ "ONNXDESCRIPTORS", "mfcc logmel zcr centroid flatness hfr" }, " ")
-	score[#score + 1] = "\n"
-
-	local current_measure = 0
-	for _, v in pairs(chords) do
-		local tokens = {}
-		local chord = v.chord
-		local oscofo_value = chord.time_sig[2] / chord.raw_figure
-		oscofo_value = string.format("%.3f", oscofo_value)
-		oscofo_value = oscofo_value:gsub("0+$", ""):gsub("%.$", "")
-
-		if chord.measure_index ~= current_measure then
-			score[#score + 1] = "\n// Measure " .. chord.measure_index .. "\n"
-
-			current_measure = chord.measure_index
-		end
-
-		if v.is_rest then
-			tokens[1] = "REST"
-			tokens[2] = oscofo_value
-		else
-			if #chord.notes == 1 then
-				local notehead = chord.notes[1].notehead
-				if notehead == "noteheadBlack" or notehead == "noteheadHalf" or notehead == "noteheadWhole" then
-					tokens[1] = "NOTE"
-					tokens[2] = chord.notes[1].raw
-					tokens[3] = oscofo_value
-				elseif
-					notehead == "noteheadPlusBlack"
-					or notehead == "noteheadPlusHalf"
-					or notehead == "noteheadPlusWhole"
-				then
-					tokens[1] = "UTECH"
-					tokens[2] = "jet_whistle"
-					tokens[3] = oscofo_value
-				else
-					tokens[1] = "PTECH"
-					if
-						notehead == "noteheadTriangleUpBlack"
-						or notehead == "noteheadTriangleUpHalf"
-						or notehead == "noteheadTriangleUpWhole"
-					then
-						tokens[2] = "tongue_ram"
-					elseif
-						notehead == "noteheadXBlack"
-						or notehead == "noteheadXHalf"
-						or notehead == "noteheadXWhole"
-					then
-						tokens[2] = "key_click"
-					else
-						error("Not identify")
-					end
-					tokens[3] = chord.notes[1].raw
-					tokens[4] = oscofo_value
-				end
-			else
-				tokens[1] = "CHORD"
-				local pitches = { "(" }
-				for _, note in pairs(chord.notes) do
-					pitches[#pitches + 1] = note.raw
-				end
-				pitches[#pitches + 1] = ")"
-
-				tokens[2] = pitches
-				tokens[3] = oscofo_value
-			end
-		end
-
-		score[#score + 1] = table.concat(tokens, " ")
-		score[#score + 1] = "\n"
-	end
-
-	local score_string = table.concat(score)
-	write_string_to_file(fullpath, score_string)
-end
-
--- ─────────────────────────────────────
 function b_voice:export_musicxml(path)
 	local fullpath = resolve_export_path(self, path)
 	self.Score:export_voice_musicxml(fullpath)
@@ -991,6 +874,7 @@ local function tree_from_context(ctx)
 	return tree
 end
 
+-- ─────────────────────────────────────
 function b_voice:in_1_getdata()
 	local score = self.Score
 	local ctx = score:get_ctx()
@@ -1006,6 +890,7 @@ function b_voice:in_1_getdata()
 	})
 end
 
+-- ─────────────────────────────────────
 function b_voice:in_1_outsvg(_)
 	local dddd = bhack.dddd:new(self, self.svg)
 	dddd:output(1)
@@ -1082,14 +967,6 @@ function b_voice:paint_layer_2(g)
 		g:set_color(180, 75, 75)
 		local pos = math.min(bounds.playbar_x, self.width - padding)
 		g:fill_rect(math.max(0, pos - 0.5), padding, 1, self.height - (padding * 2))
-	end
-end
-
--- ─────────────────────────────────────
-function b_voice:paint_layer_3(g)
-	if self.mouse_inside then
-		-- g:set_color(0, 150, 255)
-		-- g:stroke_rect(0, 0, self.width, self.height, 1)
 	end
 end
 
