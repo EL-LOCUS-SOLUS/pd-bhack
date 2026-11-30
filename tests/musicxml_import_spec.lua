@@ -17,17 +17,19 @@ local source = [[<?xml version="1.0" encoding="UTF-8"?>
       <note>
         <pitch><step>C</step><alter>2</alter><octave>4</octave></pitch><duration>12</duration><tie type="start"/>
         <type>quarter</type><stem>down</stem><notehead filled="no">diamond</notehead>
-        <notations><articulations><accent/></articulations></notations>
+        <notations><slur type="start"/><articulations><accent/></articulations></notations>
         <lyric><text>solo</text></lyric>
       </note>
-      <note><chord/><pitch><step>E</step><octave>4</octave></pitch><duration>12</duration><type>quarter</type></note>
+      <note><chord/><pitch><step>E</step><octave>4</octave></pitch><duration>12</duration><type>quarter</type>
+        <notations><ornaments><tremolo type="single">3</tremolo></ornaments></notations>
+      </note>
     </measure>
     <measure number="1">
       <attributes><divisions>24</divisions></attributes>
       <note>
         <pitch><step>C</step><alter>2</alter><octave>4</octave></pitch><duration>8</duration><type>eighth</type>
         <time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>
-        <notehead>x</notehead><notations><tied type="stop"/><tuplet type="start" bracket="no"/></notations>
+        <notehead>x</notehead><notations><tied type="stop"/><slur type="stop"/><tuplet type="start" bracket="no"/></notations>
       </note>
       <note>
         <chord/><pitch><step>G</step><alter>0.5</alter><octave>4</octave></pitch><duration>8</duration><type>eighth</type>
@@ -58,6 +60,7 @@ local material = musicxml.parse_voice(source)
 assert(material.source_musicxml == source, "the original XML should be available in the payload")
 assert(material.clef == "f" and material.bpm == 84)
 assert(#material.tree == 3 and #material.chords == 4)
+assert(material.chords[1].tremolo == 3 and #material.chords[1].articulations == 1)
 assert(material.chords[1].noteheads[1] == "noteheadDiamondHalf", "fill may differ from rhythmic value")
 assert(material.chords[1].noteheads[2] == "n", "an omitted head should not inherit another chord tone's head")
 
@@ -69,6 +72,7 @@ local measures = view.ctx.measures
 local pickup = measures[1].entries[1]
 assert(pickup.duration_whole == 1 / 4 and pickup.time_sig[1] == 4, "a pickup keeps its length and printed meter")
 assert(pickup.stem_direction == "down" and pickup.dynamic == "mp")
+assert(pickup.tremolo == 3 and #pickup.notes == 2)
 assert(pickup.articulations[1] == "articAccentAbove")
 assert(pickup.notes[1].midi == 62 and pickup.notes[1].raw == "C##4")
 assert(pickup.notes[1].tie_start and not pickup.notes[2].tie_start)
@@ -94,17 +98,46 @@ local ties_svg = assert(svg:match('<g id="ties">(.-)</g>'))
 local _, tie_count = ties_svg:gsub("<path ", "")
 assert(tie_count == 1, "only the tied chord tone should have a tie")
 
+local path = os.tmpname()
+assert(view:export_voice_musicxml(path))
+local exported = assert(io.open(path, "r"))
+local exported_xml = exported:read("*a")
+assert(exported:close())
+assert(os.remove(path))
+local _, tremolo_count = exported_xml:gsub("<tremolo ", "")
+assert(tremolo_count == 1, "export the tremolo once per chord")
+local notations = assert(exported_xml:match("<notations>(.-)</notations>"))
+assert(notations:find('<slur type="start"', 1, true))
+assert(notations:find('<ornaments><tremolo type="single">3</tremolo></ornaments>', 1, true))
+local roundtrip = musicxml.parse_voice(exported_xml)
+assert(roundtrip.chords[1].tremolo == 3 and #roundtrip.chords[1].notes == 2)
+assert(#roundtrip.slurs == 1 and roundtrip.slurs[1].start_index == 1 and roundtrip.slurs[1].end_index == 2)
+
 local timewise = musicxml.parse_voice([[<score-timewise>
   <measure number="1"><part id="P1">
     <attributes><divisions>2</divisions><time><beats>2</beats><beat-type>4</beat-type></time></attributes>
     <forward><duration>2</duration></forward>
     <note><pitch><step>G</step><octave>4</octave></pitch><type>quarter</type></note>
     <backup><duration>2</duration></backup>
-    <note><pitch><step>B</step><octave>4</octave></pitch><duration>2</duration></note>
+    <note><pitch><step>B</step><octave>4</octave></pitch><duration>2</duration>
+      <notations><ornaments><tremolo>2</tremolo></ornaments></notations>
+    </note>
   </part></measure>
 </score-timewise>]])
 assert(timewise.tree[1][2][1] == -1 and timewise.tree[1][2][2] == 1, "a forward produces a rest at its position")
 assert(table.concat(timewise.chords[1].notes, " ") == "G4 B4", "voices with identical timing form one chord")
+assert(timewise.chords[1].tremolo == 2, "merge a tremolo from a coincident voice")
+
+local ignored = musicxml.parse_voice([[<score-partwise><part id="P1"><measure number="1">
+  <note><pitch><step>G</step><octave>4</octave></pitch><type>quarter</type>
+    <notations><ornaments>
+      <tremolo type="start">2</tremolo><tremolo type="stop">2</tremolo>
+      <tremolo type="unmeasured" smufl="buzzRoll">0</tremolo>
+      <tremolo type="single">2.5</tremolo><tremolo type="single">0</tremolo>
+    </ornaments></notations>
+  </note>
+</measure></part></score-partwise>]])
+assert(ignored.chords[1].tremolo == nil and #ignored.chords[1].articulations == 0)
 
 local function expect_error(input, message)
 	local ok, err = pcall(musicxml.parse_voice, input)

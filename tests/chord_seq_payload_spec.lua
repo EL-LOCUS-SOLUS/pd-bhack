@@ -119,6 +119,7 @@ assert(instance.svg == "<svg/>", "the replacement score must render before it is
 assert(created_scores == 1, "a valid update must build one replacement score")
 assert(repaint_count == 1, "a valid update must repaint the object")
 assert(emitted.type == "chord-seq" and emitted.chords[1].notes[1].pitch == "D4")
+assert(emitted.chords[1].notes[1].tie_start == false and emitted.chords[1].notes[1].tie_stop == false)
 
 local function send_onsets(times)
 	onset_payload = times

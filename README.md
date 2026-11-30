@@ -19,6 +19,17 @@ Send `slurs (1 4) (5 8 below)` to replace all slurs, or send `slurs` on its
 own to clear them. Lua voice material can include the same ranges in its
 `slurs` field.
 
+During playback, `[bhack.voice -playchords]` outputs `is_slurred` and `is_tied`
+on each event and its notes. `[bhack.get is_tied is_slurred]` reads them as `1`
+or `0`. With `slur 1 4`, pitched events 1 through 3 report `is_slurred = 1`.
+Event 4 reports `0` unless another slur covers it. `is_tied` is true on a note
+that ties forward in the rhythm tree or in MusicXML, and on a chord if any of
+its notes ties forward.
+
+With `midiplayback 0`, each event and its notes also include `is_tremolo`.
+`[bhack.get is_tremolo]` outputs `1` for a chord with tremolo and `0` for an
+unmarked chord or a rest. The chord's `tremolo` field holds the stroke count.
+
 Send `cres 1 4` or `dim 4 8` to add a crescendo or diminuendo hairpin.
 Use the same event positions as for slurs, with an optional `above` or
 `below`. A fractional position falls within the event, so `2.5` is halfway
@@ -42,8 +53,8 @@ reloads the last successfully read path.
 The object emits a `voice` dddd like `bhack.voicebuilder`. It accepts single-part,
 single-staff `.musicxml` and `.xml` files in partwise or timewise order. The voice
 includes notes, chords, rests, pickups, meter changes, tuplets, beaming, ties, slurs,
-per-note noteheads, stem directions, dynamics, hairpins, and supported articulations. The
-initial clef and tempo apply to the whole voice. The `source_musicxml` field
+single-note tremolos, per-note noteheads, stem directions, dynamics, hairpins, and supported
+articulations. The initial clef and tempo apply to the whole voice. The `source_musicxml` field
 retains the full document, including lyrics, grace notes, and other markings
 outside the current renderer. Independent overlapping rhythms and compressed
 `.mxl` archives are outside this importer's scope.

@@ -280,12 +280,15 @@ local material = musicxml.parse_voice([[<score-partwise><part id="P1">
   <measure number="2">
     <direction><direction-type><wedge type="stop" spread="12"/></direction-type><offset>0.5</offset></direction>
     <direction placement="above"><direction-type><wedge type="diminuendo" spread="18"/></direction-type><offset>0.5</offset></direction>
-    <note><pitch><step>E</step><octave>4</octave></pitch><type>quarter</type>
+    <note><pitch><step>E</step><octave>4</octave></pitch><tie type="start"/><type>quarter</type>
       <notations><slur type="continue"/></notations></note>
     <note><chord/><pitch><step>G</step><octave>4</octave></pitch><type>quarter</type>
-      <notations><slur type="start" number="2" orientation="over"/></notations></note>
-    <note><pitch><step>F</step><octave>4</octave></pitch><type>quarter</type>
+      <notations><slur type="start" number="2" orientation="over"/>
+        <ornaments><tremolo type="single">3</tremolo></ornaments>
+      </notations></note>
+    <note><pitch><step>E</step><octave>4</octave></pitch><tie type="stop"/><type>quarter</type>
       <notations><slur type="stop"/><slur type="stop" number="2"/></notations></note>
+    <note><chord/><pitch><step>F</step><octave>4</octave></pitch><type>quarter</type></note>
     <direction><direction-type><wedge type="stop"/></direction-type></direction>
   </measure>
 </part></score-partwise>]])
@@ -313,12 +316,12 @@ assert(#roundtrip.slurs == 2 and roundtrip.slurs[1].end_index == 4 and roundtrip
 assert(#roundtrip.hairpins == 2 and roundtrip.hairpins[1].end_index == 3.5)
 assert(roundtrip.hairpins[2].end_index == 5 and roundtrip.hairpins[2].placement == "above")
 
-local voice_class
+local classes = {}
 pd.Class = {
 	new = function()
 		return {
-			register = function(self)
-				voice_class = self
+			register = function(self, name)
+				classes[name] = self
 				return self
 			end,
 		}
@@ -330,6 +333,8 @@ pd.Clock = {
 			register = function(self)
 				return self
 			end,
+			delay = function() end,
+			unset = function() end,
 		}
 	end,
 }
@@ -340,8 +345,8 @@ local voice = setmetatable({
 	error = function(self, message)
 		self.last_error = message
 	end,
-}, { __index = voice_class })
-assert(voice:initialize())
+}, { __index = classes["bhack.voice"] })
+assert(voice:initialize(nil, { "-playchords" }))
 local timeline = voice.timeline
 voice:in_1_slur({ 1, 4 })
 voice:in_1_slur({ 2, 3, "above" })
@@ -362,5 +367,102 @@ voice:in_1_hairpins({})
 assert(#hairpin_paths(voice.svg) == 0 and #slur_paths(voice.svg) == 1)
 voice:in_1_slurs({})
 assert(#slur_paths(voice.svg) == 0)
+
+local dddd = require("dddd")
+pd._outlet = function(object, ...)
+	object:outlet(...)
+end
+assert(loadfile("src/bhack.getkey.pd_lua"))()
+local flags = {}
+local getter = setmetatable({
+	outlet = function(_, index, selector, atoms)
+		assert(selector == "float")
+		flags[index] = atoms[1]
+	end,
+}, { __index = classes["bhack.getkey"] })
+assert(getter:initialize(nil, { "is_tied", "is_slurred", "is_tremolo" }))
+
+local events, midi = {}, {}
+voice._object = voice
+function voice:outlet(outlet, selector, atoms)
+	if outlet == 1 and selector == "dddd" then
+		local event = dddd:new_from_id(self, atoms[1]):get_table()
+		flags = {}
+		getter:in_1_dddd(atoms)
+		assert(flags[1] == (event.is_tied and 1 or 0) and flags[2] == (event.is_slurred and 1 or 0))
+		assert(flags[3] == (event.is_tremolo and 1 or 0))
+		events[#events + 1] = event
+	elseif outlet == 1 and selector == "list" then
+		midi[#midi + 1] = atoms
+	end
+end
+
+local function play_score()
+	voice:in_1_play()
+	for _ = 0, voice.timeline.end_tick do
+		voice:playing_clock()
+	end
+	assert(not voice.is_playing)
+end
+
+local source = {
+	outlet = function(_, _, _, atoms)
+		voice:in_1_dddd(atoms)
+	end,
+}
+source._object = source
+dddd:new_from_table(source, material):output(1)
+voice:in_1_bpm({ 60000 })
+voice:in_1_midiplayback({ 0 })
+play_score()
+assert(#events == 4 and events[1].is_slurred == true and events[1].is_tied == false)
+assert(events[2].is_rest and events[2].is_slurred == false and events[2].is_tied == false)
+assert(events[1].is_tremolo == false and events[1].notes[1].is_tremolo == false)
+assert(events[2].is_tremolo == false)
+local tied_chord = events[3]
+assert(tied_chord.is_slurred == true and tied_chord.is_tied == true)
+assert(tied_chord.is_tremolo == true and tied_chord.tremolo == 3)
+assert(tied_chord.notes[1].raw == "E4" and tied_chord.notes[1].is_tied == true)
+assert(tied_chord.notes[2].raw == "G4" and tied_chord.notes[2].is_tied == false)
+assert(tied_chord.notes[1].tie_start == true and tied_chord.notes[1].tie_stop == false)
+assert(tied_chord.notes[2].tie_start == false and tied_chord.notes[2].tie_stop == false)
+for _, note in ipairs(tied_chord.notes) do
+	assert(note.is_slurred == true and note.chord == tied_chord)
+	assert(note.is_tremolo == true)
+end
+assert(events[4].is_slurred == false and events[4].is_tied == false)
+assert(events[4].is_tremolo == false and events[4].notes[1].is_tremolo == false)
+assert(events[4].notes[1].is_tied == false)
+assert(events[4].notes[1].tie_start == false and events[4].notes[1].tie_stop == true)
+assert(events[4].notes[1].is_slurred == false)
+
+voice:in_1_midiplayback({ 1 })
+play_score()
+local expected_midi = { { 60, 60 }, { 60, 0 }, { 64, 60 }, { 67, 60 }, { 67, 0 }, { 65, 60 }, { 64, 0 }, { 65, 0 } }
+assert(#midi == #expected_midi, "a chord with a tied tone must still play the untied tones")
+for i, event in ipairs(midi) do
+	assert(event[1] == expected_midi[i][1] and event[2] == expected_midi[i][2])
+end
+
+events = {}
+voice:in_1_midiplayback({ 0 })
+voice:in_1_list({ "((4 4) (1_ 1_ 1 1))" })
+voice:in_1_slurs({ "(1", "2)", "(2", "4)" })
+voice:in_1_play()
+voice:playing_clock()
+voice:playing_clock()
+voice:in_1_slurs({})
+for _ = 2, voice.timeline.end_tick do
+	voice:playing_clock()
+end
+assert(#events == 4)
+for i, event in ipairs(events) do
+	local expected = i <= 2
+	assert(
+		event.is_tied == expected and event.notes[1].is_tied == expected,
+		"the rhythm tree ties the first two notes forward"
+	)
+	assert(event.is_slurred == expected, "shared endpoints and live slur edits update the playback flag")
+end
 
 print("voice_expression_spec.lua: all tests passed")
