@@ -2,6 +2,7 @@ local b_voice = pd.Class:new():register("bhack.voice")
 local bhack = require("bhack")
 local n2m = require("bhack").utils.n2m
 local chord_data = require("score/functions/chords")
+local score_notes = require("score/score-objects/note")
 local pd_layout = require("score/compatibility/pd_layout")
 local output_parts = require("score/compatibility/pd_voice_output")
 local hairpin_types = require("score/score-objects/constants").HAIRPIN_TYPES
@@ -106,10 +107,14 @@ end
 
 local function playback_payload(chord, is_slurred)
 	local payload = chord_data.copy_with_notes(chord)
+	local articulation_glyph = chord.articulations and chord.articulations[1]
+	payload.articulation = score_notes.articulation_name(articulation_glyph) or "none"
 	payload.is_slurred = is_slurred
 	payload.is_tied = false
 	payload.is_tremolo = not chord.is_rest and chord_data.tremolo_strokes(chord.tremolo) ~= nil
 	for _, note in ipairs(payload.notes or {}) do
+		local note_glyph = score_notes.resolve_articulation_glyph(note.articulation)
+		note.articulation = score_notes.articulation_name(note_glyph) or payload.articulation
 		note.is_slurred = is_slurred
 		note.is_tied = (chord.is_tied or note.tie_start or note.is_tied) and true or false
 		note.is_tremolo = payload.is_tremolo

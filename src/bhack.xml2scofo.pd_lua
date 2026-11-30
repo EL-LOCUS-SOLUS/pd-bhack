@@ -1,14 +1,13 @@
 local xml2scofo = pd.Class:new():register("bhack.xml2scofo")
-
 local bhack = require("bhack")
 
 -- ─────────────────────────────────────
-function xml2scofo:initialize(_, args)
+function xml2scofo:initialize(name, args)
 	self.inlets = 1
 	self.outlets = 1
 	self.notehead_map = {}
 	self.chord_notehead_map = {}
-
+	self.file = args and args[1] or nil
 	return true
 end
 
@@ -342,11 +341,26 @@ function xml2scofo:in_1_dddd(atoms)
 	end
 
 	local score_string = table.concat(score, "\n") .. "\n"
-	pd.post(score_string)
+
+	if self.file ~= nil then
+		local path = pd._canvaspath(self._object) .. "/" .. self.file
+		if not path:match("%.scofo$") then
+			path = path .. ".scofo"
+		end
+
+		local file, err = io.open(path, "w")
+		if not file then
+			self:error(err)
+			return
+		end
+
+		file:write(score_string)
+		file:close()
+	end
 end
 
 -- ─────────────────────────────────────
 function xml2scofo:in_1_reload()
 	self:dofilex(self._scriptname)
-	self:initialize(nil, nil)
+	self:initialize({}, {})
 end

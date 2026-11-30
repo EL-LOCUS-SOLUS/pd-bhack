@@ -274,7 +274,8 @@ local material = musicxml.parse_voice([[<score-partwise><part id="P1">
     <attributes><time><beats>2</beats><beat-type>4</beat-type></time></attributes>
     <direction placement="below"><direction-type><wedge type="crescendo"/></direction-type></direction>
     <note><pitch><step>C</step><octave>4</octave></pitch><type>quarter</type>
-      <notations><slur type="start" placement="below"/></notations></note>
+      <notations><slur type="start" placement="below"/>
+        <articulations><tenuto smufl="articTenutoBelow"/></articulations></notations></note>
     <note><rest/><type>quarter</type></note>
   </measure>
   <measure number="2">
@@ -284,6 +285,7 @@ local material = musicxml.parse_voice([[<score-partwise><part id="P1">
       <notations><slur type="continue"/></notations></note>
     <note><chord/><pitch><step>G</step><octave>4</octave></pitch><type>quarter</type>
       <notations><slur type="start" number="2" orientation="over"/>
+        <articulations><staccato/><accent/></articulations>
         <ornaments><tremolo type="single">3</tremolo></ornaments>
       </notations></note>
     <note><pitch><step>E</step><octave>4</octave></pitch><tie type="stop"/><type>quarter</type>
@@ -382,6 +384,16 @@ local getter = setmetatable({
 }, { __index = classes["bhack.getkey"] })
 assert(getter:initialize(nil, { "is_tied", "is_slurred", "is_tremolo" }))
 
+assert(loadfile("src/bhack.get.pd_lua"))()
+local articulation
+local articulation_getter = setmetatable({
+	outlet = function(_, _, selector, atoms)
+		assert(selector == "symbol")
+		articulation = atoms[1]
+	end,
+}, { __index = classes["bhack.get"] })
+assert(articulation_getter:initialize(nil, { "articulation" }))
+
 local events, midi = {}, {}
 voice._object = voice
 function voice:outlet(outlet, selector, atoms)
@@ -391,6 +403,9 @@ function voice:outlet(outlet, selector, atoms)
 		getter:in_1_dddd(atoms)
 		assert(flags[1] == (event.is_tied and 1 or 0) and flags[2] == (event.is_slurred and 1 or 0))
 		assert(flags[3] == (event.is_tremolo and 1 or 0))
+		articulation = nil
+		articulation_getter:in_1_dddd(atoms)
+		assert(articulation and articulation == event.articulation, "bhack.get must emit an articulation symbol")
 		events[#events + 1] = event
 	elseif outlet == 1 and selector == "list" then
 		midi[#midi + 1] = atoms
@@ -417,11 +432,21 @@ voice:in_1_midiplayback({ 0 })
 play_score()
 assert(#events == 4 and events[1].is_slurred == true and events[1].is_tied == false)
 assert(events[2].is_rest and events[2].is_slurred == false and events[2].is_tied == false)
+for _, event in ipairs(events) do
+	assert(event.duration == 1, "quarter notes, chords, and rests at 60000 BPM last 1 ms")
+	for _, note in ipairs(event.notes or {}) do
+		assert(note.duration == event.duration, "playback notes carry their duration in milliseconds")
+	end
+end
 assert(events[1].is_tremolo == false and events[1].notes[1].is_tremolo == false)
 assert(events[2].is_tremolo == false)
+assert(events[1].articulation == "tenuto" and events[1].notes[1].articulation == "tenuto")
+assert(events[2].articulation == "none", "emit an articulation symbol for rests")
 local tied_chord = events[3]
 assert(tied_chord.is_slurred == true and tied_chord.is_tied == true)
 assert(tied_chord.is_tremolo == true and tied_chord.tremolo == 3)
+assert(tied_chord.articulation == "staccato", "use the first mark when a chord has multiple articulations")
+assert(tied_chord.articulations[1] == "articStaccatoAbove" and tied_chord.articulations[2] == "articAccentAbove")
 assert(tied_chord.notes[1].raw == "E4" and tied_chord.notes[1].is_tied == true)
 assert(tied_chord.notes[2].raw == "G4" and tied_chord.notes[2].is_tied == false)
 assert(tied_chord.notes[1].tie_start == true and tied_chord.notes[1].tie_stop == false)
@@ -429,8 +454,10 @@ assert(tied_chord.notes[2].tie_start == false and tied_chord.notes[2].tie_stop =
 for _, note in ipairs(tied_chord.notes) do
 	assert(note.is_slurred == true and note.chord == tied_chord)
 	assert(note.is_tremolo == true)
+	assert(note.articulation == "staccato")
 end
 assert(events[4].is_slurred == false and events[4].is_tied == false)
+assert(events[4].articulation == "none" and events[4].notes[1].articulation == "none")
 assert(events[4].is_tremolo == false and events[4].notes[1].is_tremolo == false)
 assert(events[4].notes[1].is_tied == false)
 assert(events[4].notes[1].tie_start == false and events[4].notes[1].tie_stop == true)
@@ -463,6 +490,19 @@ for i, event in ipairs(events) do
 		"the rhythm tree ties the first two notes forward"
 	)
 	assert(event.is_slurred == expected, "shared endpoints and live slur edits update the playback flag")
+end
+
+events = {}
+dddd:new_from_table(source, {
+	tree = { { { 2, 4 }, { "1_", 1 } } },
+	chords = { { notes = { { pitch = "C4", articulation = "U+E4A3" }, "E4" }, articulations = { "snappizzicato" } } },
+	bpm = 60000,
+}):output(1)
+play_score()
+assert(#events == 2)
+for _, event in ipairs(events) do
+	assert(event.articulation == "snappizzicato" and event.notes[2].articulation == "snappizzicato")
+	assert(event.notes[1].articulation == "staccato", "retain a note's own mark on a tied continuation")
 end
 
 print("voice_expression_spec.lua: all tests passed")
