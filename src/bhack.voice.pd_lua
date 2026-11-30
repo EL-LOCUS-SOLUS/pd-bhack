@@ -89,6 +89,35 @@ local function note_attacks(note, previous_chord)
 		or (not previous_chord.is_tied and not (note.tie_stop and matching_tie(previous_chord, note, "tie_start")))
 end
 
+local function entry_is_slurred(ctx, entry)
+	if entry.chord.is_rest then
+		return false
+	end
+	for _, range in ipairs(ctx.slurs or {}) do
+		if range.start_index <= entry.index and entry.index < range.end_index then
+			local first, last = ctx.chords[range.start_index], ctx.chords[range.end_index]
+			if first and last and not (first.is_rest or last.is_rest) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function playback_payload(chord, is_slurred)
+	local payload = chord_data.copy_with_notes(chord)
+	payload.is_slurred = is_slurred
+	payload.is_tied = false
+	payload.is_tremolo = not chord.is_rest and chord_data.tremolo_strokes(chord.tremolo) ~= nil
+	for _, note in ipairs(payload.notes or {}) do
+		note.is_slurred = is_slurred
+		note.is_tied = (chord.is_tied or note.tie_start or note.is_tied) and true or false
+		note.is_tremolo = payload.is_tremolo
+		payload.is_tied = payload.is_tied or note.is_tied
+	end
+	return payload
+end
+
 -- ─────────────────────────────────────
 function b_voice:midiout()
 	local entry, previous = self.entry, self.previous_entry
@@ -115,7 +144,8 @@ function b_voice:midiout()
 			end
 		end
 	elseif entry then
-		local ddddnew = bhack.dddd:new_from_table(self, entry.chord)
+		local payload = playback_payload(entry.chord, entry_is_slurred(self.Score.ctx, entry))
+		local ddddnew = bhack.dddd:new_from_table(self, payload)
 		ddddnew:output(1)
 	end
 end

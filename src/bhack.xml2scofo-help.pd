@@ -1,0 +1,4 @@
+#N canvas 0 0 413 234 10;
+#X msg 67 59 notehead X PTECH key-click \; notehead CircleX PTECH aeolian \; notehead Plus UTECH jet-whistle \; chordnoteheads TriangleLeft Diamond PTECH tongue-ram TriangleLeft;
+#X obj 35 186 bhack.xml2scofo;
+#X connect 0 0 1 0;

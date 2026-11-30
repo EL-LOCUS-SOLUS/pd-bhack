@@ -47,8 +47,10 @@ function b_getkey:in_1_dddd(atoms)
 				self:outlet(i, "float", { value })
 			elseif vtype == "string" then
 				self:outlet(i, "symbol", { value })
+			elseif vtype == "boolean" then
+				self:outlet(i, "float", { value and 1 or 0 })
 			else
-				self:error("[bhack.getkey] " .. vtype(" not supported"))
+				self:error("[bhack.getkey] " .. vtype .. " not supported")
 			end
 		end
 	end
