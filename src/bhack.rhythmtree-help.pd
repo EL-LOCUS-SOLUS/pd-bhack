@@ -1,0 +1,17 @@
+#N canvas 0 0 323 327 10;
+#X declare -lib xlab;
+#X obj 4 5 declare -lib xlab;
+#X obj 42 148 bhack.rhythmtree;
+#X obj 10 46 bng 18 250 50 0 empty empty empty 0 -9 0 10 #fcfcfc #000000 #000000;
+#X obj 135 116 bhack.define;
+#X msg 135 93 list 2 4;
+#X obj 42 73 bhack.define;
+#X obj 43 217 bhack.voice;
+#X obj 42 171 bhack.print;
+#X msg 42 44 list (2 3 4 1 5 1 1 1 ) ((1 1 1));
+#X connect 1 0 7 0;
+#X connect 2 0 1 0;
+#X connect 3 0 1 1;
+#X connect 4 0 3 0;
+#X connect 5 0 1 0;
+#X connect 8 0 5 0;
