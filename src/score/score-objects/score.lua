@@ -2,6 +2,7 @@ local M = require("score/score-objects/constants")
 local font = require("score/draw/font")
 local geometry = require("score/functions/geometry")
 local measure = require("score/score-objects/measure")
+local notes = require("score/score-objects/note")
 local voice = require("score/score-objects/voice")
 local rendering = require("score/draw")
 local render_staff = require("score/draw/staff")
@@ -25,7 +26,7 @@ local function entry_duration_whole(entry)
 end
 
 -- ─────────────────────────────────────
-local function refresh_chord_note_duration_ms(ctx)
+local function refresh_entry_durations_ms(ctx)
 	if not ctx then
 		return
 	end
@@ -36,17 +37,17 @@ local function refresh_chord_note_duration_ms(ctx)
 	end
 
 	local ms_per_whole = (60000 / bpm) * 4
+	local chords = ctx.chords or {}
+	local index = 0
 	for _, m in ipairs(ctx.measures or {}) do
 		for _, entry in ipairs(m.entries or {}) do
+			index = index + 1
 			local duration_whole = entry_duration_whole(entry)
-			entry.duration_whole = duration_whole
-			if not entry.is_rest then
-				local duration_ms = duration_whole * ms_per_whole
-				entry.duration = duration_ms
-				for _, note in ipairs(entry.notes or {}) do
-					note.duration_whole = duration_whole
-					note.duration = duration_ms
-				end
+			local duration_ms = duration_whole * ms_per_whole
+			notes.set_entry_duration(entry, duration_whole, duration_ms)
+			local chord = chords[index]
+			if chord and chord ~= entry then
+				notes.set_entry_duration(chord, duration_whole, duration_ms)
 			end
 		end
 	end
@@ -129,7 +130,7 @@ function Score:set_ctx(ctx)
 	self.ctx.hairpins = hairpins
 	self.ctx.measure_meta = ctx.measure_meta or measure.build_measure_meta(ctx.measures or {})
 	self.ctx.render_measure_count = self.render_measure_count
-	refresh_chord_note_duration_ms(self.ctx)
+	refresh_entry_durations_ms(self.ctx)
 end
 
 -- ─────────────────────────────────────
@@ -196,7 +197,7 @@ function Score:set_material(material)
 		render_measure_count = self.render_measure_count,
 		tree = material.draw and material.tree or nil,
 	}
-	refresh_chord_note_duration_ms(self.ctx)
+	refresh_entry_durations_ms(self.ctx)
 	self:layout(material.draw)
 	if material.draw then
 		self:set_current_measure_position(self.current_measure_position)
@@ -361,7 +362,7 @@ end
 function Score:set_bpm(bpm)
 	self.bpm = bpm
 	self.ctx.bpm = bpm
-	refresh_chord_note_duration_ms(self.ctx)
+	refresh_entry_durations_ms(self.ctx)
 end
 
 -- ─────────────────────────────────────
@@ -442,12 +443,7 @@ function Score:get_onsets(playbar_position)
 		local duration_whole = entry_duration_wholes[i]
 		slot.duration = duration_ms
 		if slot and slot.chord and not slot.chord.is_rest then
-			slot.chord.duration_whole = duration_whole
-			slot.chord.duration = duration_ms
-			for _, note in ipairs(slot.chord.notes or {}) do
-				note.duration_whole = duration_whole
-				note.duration = duration_ms
-			end
+			notes.set_entry_duration(slot.chord, duration_whole, duration_ms)
 		end
 		if attack and slot then
 			indexed[math.floor(attack)] = slot
@@ -482,12 +478,7 @@ function Score:get_all_chords()
 				local duration_ms = duration_whole * ms_per_whole
 				slot.duration = duration_ms
 				if slot.chord and not slot.chord.is_rest then
-					slot.chord.duration_whole = duration_whole
-					slot.chord.duration = duration_ms
-					for _, note in ipairs(slot.chord.notes or {}) do
-						note.duration_whole = duration_whole
-						note.duration = duration_ms
-					end
+					notes.set_entry_duration(slot.chord, duration_whole, duration_ms)
 				end
 				chords[#chords + 1] = slot
 			end

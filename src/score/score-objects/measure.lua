@@ -340,7 +340,6 @@ function Measure:append_value_entry(
 	local entry_meta = {
 		time_sig = self.time_sig,
 		duration_whole = duration_whole,
-		duration = duration_whole,
 		figure = figure,
 		raw_figure = raw_figure,
 		value = value,

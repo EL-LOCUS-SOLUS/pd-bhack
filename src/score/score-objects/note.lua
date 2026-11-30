@@ -202,6 +202,14 @@ local function resolve_articulation_glyphs(raw)
 	return out
 end
 
+local function articulation_name(glyph)
+	if type(glyph) ~= "string" or glyph == "" then
+		return nil
+	end
+	local above = glyph:gsub("Below$", "Above")
+	return constants.ARTICULATION_NAMES[above] or constants.ARTICULATION_NAMES[glyph] or glyph
+end
+
 -- ─────────────────────────────────────
 local function normalize_dynamic_token(raw)
 	if raw == nil then
@@ -277,6 +285,7 @@ local function build_chord_notes(chord, notes)
 			is_tied = chord.is_tied or false,
 			tie_start = note_spec.tie_start,
 			tie_stop = note_spec.tie_stop,
+			articulation = note_spec.articulation,
 			stem = chord.stem,
 			notehead = resolved,
 			has_explicit_notehead = has_effective_explicit_notehead(explicit_notehead),
@@ -427,6 +436,7 @@ function Chord:populate_notes(notes_or_spec)
 			is_tied = self.is_tied or false,
 			tie_start = note_spec.tie_start,
 			tie_stop = note_spec.tie_stop,
+			articulation = note_spec.articulation,
 			accidental_glyph = note_spec.accidental_glyph,
 			midi = note_spec.midi,
 			stem = self.stem,
@@ -458,7 +468,7 @@ function Rest:new(entry_info)
 
 	if entry_info then
 		obj.duration_whole = entry_info.duration_whole or entry_info.duration
-		obj.duration = entry_info.duration
+		obj.duration = entry_info.duration_ms or 0
 		obj.raw_figure = entry_info.raw_figure
 		obj.figure = entry_info.figure
 		obj.value = entry_info.value
@@ -474,12 +484,23 @@ function Rest:new(entry_info)
 	return obj
 end
 
+local function set_entry_duration(entry, duration_whole, duration_ms)
+	entry.duration_whole = duration_whole
+	entry.duration = duration_ms
+	for _, note in ipairs(entry.notes or {}) do
+		note.duration_whole = duration_whole
+		note.duration = duration_ms
+	end
+end
+
 return {
 	Note = Note,
 	Rest = Rest,
 	Chord = Chord,
+	set_entry_duration = set_entry_duration,
 	normalize_dynamic_token = normalize_dynamic_token,
 	resolve_dynamic_glyph = resolve_dynamic_glyph,
+	articulation_name = articulation_name,
 	resolve_articulation_glyph = resolve_articulation_glyph,
 	resolve_articulation_glyphs = resolve_articulation_glyphs,
 	reset_dynamic_carry = reset_dynamic_carry,

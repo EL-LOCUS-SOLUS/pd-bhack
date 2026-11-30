@@ -235,6 +235,11 @@ M.ARTICULATION_GLYPHS = {
 	marcatotenuto = "articMarcatoTenutoAbove",
 }
 
+M.ARTICULATION_NAMES = {}
+for name, glyph in pairs(M.ARTICULATION_GLYPHS) do
+	M.ARTICULATION_NAMES[glyph] = name
+end
+
 M.ARTICULATION_FLIPS = {
 	articAccentAbove = "articAccentBelow",
 	articStaccatoAbove = "articStaccatoBelow",
@@ -301,6 +306,7 @@ M.ARTICULATION_CODEPOINT_GLYPHS = {
 local function add_articulation_glyph(glyph, codepoints, aliases)
 	local key = glyph:lower():gsub("[^%w]", "")
 	M.ARTICULATION_GLYPHS[key] = glyph
+	M.ARTICULATION_NAMES[glyph] = aliases and aliases[1]
 	for _, alias in ipairs(aliases or {}) do
 		M.ARTICULATION_GLYPHS[alias:lower():gsub("[^%w]", "")] = glyph
 	end

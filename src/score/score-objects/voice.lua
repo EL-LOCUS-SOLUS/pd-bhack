@@ -39,6 +39,7 @@ local function chord_to_blueprint(chord)
 		blueprint.notes[#blueprint.notes + 1] = {
 			pitch = note.raw,
 			notehead = notehead_name,
+			articulation = note.articulation,
 			explicit = note.has_explicit_notehead or false,
 		}
 	end
@@ -56,6 +57,7 @@ local function instantiate_chord_blueprint(blueprint, entry_info, target)
 		local spec = {
 			pitch = bn.pitch,
 			notehead = bn.notehead,
+			articulation = bn.articulation,
 		}
 		note_specs[#note_specs + 1] = spec
 	end
@@ -95,7 +97,7 @@ local function entry_duration_whole_value(entry)
 end
 
 -- ─────────────────────────────────────
-local function apply_duration_ms_to_chords_and_notes(voice_obj)
+local function apply_entry_durations_ms(voice_obj)
 	if not voice_obj then
 		return
 	end
@@ -108,15 +110,7 @@ local function apply_duration_ms_to_chords_and_notes(voice_obj)
 
 	for _, element in ipairs(voice_obj.chords or {}) do
 		local duration_whole = entry_duration_whole_value(element)
-		element.duration_whole = duration_whole
-		if not element.is_rest then
-			local duration_ms = duration_whole * ms_per_whole
-			element.duration = duration_ms
-			for _, note in ipairs(element.notes or {}) do
-				note.duration_whole = duration_whole
-				note.duration = duration_ms
-			end
-		end
+		notes.set_entry_duration(element, duration_whole, duration_whole * ms_per_whole)
 	end
 end
 
@@ -334,7 +328,7 @@ function Voice:new(material)
 		end
 	end
 
-	apply_duration_ms_to_chords_and_notes(obj)
+	apply_entry_durations_ms(obj)
 
 	return obj
 end
