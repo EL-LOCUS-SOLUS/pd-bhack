@@ -174,10 +174,37 @@ local function render_stem(ctx, note, head_metrics, direction_override, anchor_x
 	return stem_group, stem_metrics
 end
 
+local function extend_stem(ctx, metrics, direction, tip_y)
+	local old_tip_y = metrics.flag_anchor_y
+	local down = direction == "down"
+	if (down and tip_y <= old_tip_y) or (not down and tip_y >= old_tip_y) then
+		return nil
+	end
+	if down then
+		metrics.bottom_y = tip_y
+	else
+		metrics.top_y = tip_y
+	end
+	metrics.flag_anchor_y = tip_y
+	if ctx.measure_only then
+		return nil
+	end
+	local x, thickness = metrics.anchor_x, ctx.staff.line_thickness
+	render_utils.record_line(ctx, x, old_tip_y, x, tip_y, thickness)
+	return ('<line x1="%.3f" y1="%.3f" x2="%.3f" y2="%.3f" stroke="#000000" stroke-width="%.3f"/>'):format(
+		x,
+		old_tip_y,
+		x,
+		tip_y,
+		thickness
+	)
+end
+
 -- ─────────────────────────────────────
 return {
 	should_render_stem = should_render_stem,
 	resolve_flag_glyph = resolve_flag_glyph,
 	render_flag = render_flag,
 	render_stem = render_stem,
+	extend_stem = extend_stem,
 }

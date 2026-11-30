@@ -1,4 +1,5 @@
 local utils = require("score/functions/utils")
+local chord_data = require("score/functions/chords")
 local internal_utils = require("score/functions/pitch")
 local rhythm = require("score/functions/rhythm")
 local constants = require("score/score-objects/constants")
@@ -274,6 +275,8 @@ local function build_chord_notes(chord, notes)
 			value = chord.value,
 			min_figure = chord.min_figure,
 			is_tied = chord.is_tied or false,
+			tie_start = note_spec.tie_start,
+			tie_stop = note_spec.tie_stop,
 			stem = chord.stem,
 			notehead = resolved,
 			has_explicit_notehead = has_effective_explicit_notehead(explicit_notehead),
@@ -293,6 +296,8 @@ function Note:new(pitch, config)
 	obj.raw = pitch
 	obj.letter, obj.accidental, obj.octave = internal_utils.parse_pitch(pitch)
 	obj.midi = utils.n2m(obj.raw)
+	obj.tie_start = false
+	obj.tie_stop = false
 
 	for k, v in pairs(config) do
 		obj[k] = v
@@ -362,6 +367,7 @@ function Chord:populate_notes(notes_or_spec)
 		notes = notes_or_spec.notes
 		noteheads = notes_or_spec.noteheads
 		articulations = notes_or_spec.articulations
+		self.tremolo = chord_data.tremolo_strokes(notes_or_spec.tremolo)
 		incoming_dynamic = notes_or_spec.dynamic or notes_or_spec.dynamics
 		self.stem = normalize_stem_glyph(notes_or_spec.stem) or self.stem
 		self.forced_stem_direction =

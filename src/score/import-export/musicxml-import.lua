@@ -1,5 +1,6 @@
 local xml = require("score/compatibility/slaxdom")
 local constants = require("score/score-objects/constants")
+local chord_data = require("score/functions/chords")
 local utils = require("score/functions/utils")
 
 local M = {}
@@ -263,9 +264,17 @@ local function read_notations(note, spec, event, is_chord)
 					event.chord.slur_marks = marks
 				elseif mark.name == "articulations" or mark.name == "technical" or mark.name == "ornaments" then
 					for _, symbol in ipairs(mark.el) do
-						local token = ARTICULATIONS[symbol.name] or symbol.name
-						local glyph = symbol.attr.smufl or NOTATION_GLYPHS[symbol.name]
-						event.chord.articulations[#event.chord.articulations + 1] = glyph and { smufl = glyph } or token
+						if symbol.name == "tremolo" then
+							local kind = symbol.attr.type or "single"
+							if mark.name == "ornaments" and kind == "single" and not event.rest then
+								event.chord.tremolo = event.chord.tremolo or chord_data.tremolo_strokes(value(symbol))
+							end
+						else
+							local token = ARTICULATIONS[symbol.name] or symbol.name
+							local glyph = symbol.attr.smufl or NOTATION_GLYPHS[symbol.name]
+							event.chord.articulations[#event.chord.articulations + 1] = glyph and { smufl = glyph }
+								or token
+						end
 					end
 				elseif mark.name == "fermata" then
 					local shape = ({ angled = "Short", square = "Long" })[value(mark)] or ""
@@ -510,6 +519,7 @@ local function merge_chords(target, source)
 		target.slur_marks = target.slur_marks or {}
 		target.slur_marks[#target.slur_marks + 1] = mark
 	end
+	target.tremolo = target.tremolo or source.tremolo
 	target.dynamics = target.dynamics or source.dynamics
 	if not (target.stem or target.stem_direction or target.stemless) then
 		target.stem, target.stem_direction, target.stemless = source.stem, source.stem_direction, source.stemless

@@ -198,8 +198,8 @@ end
 
 -- ─────────────────────────────────────
 local function get_beam_glyph_metrics(ctx)
-	if ctx.cached_beam_metrics then
-		return ctx.cached_beam_metrics
+	if ctx.glyph.beam_metrics then
+		return ctx.glyph.beam_metrics
 	end
 	local metrics = render_utils.glyph_metrics(ctx, constants.TUPLET_BEAM_GLYPH, 0, "left", "top")
 	if not metrics then
@@ -208,8 +208,63 @@ local function get_beam_glyph_metrics(ctx)
 			height = ((ctx.staff and ctx.staff.spacing) or 1) * 0.3,
 		}
 	end
-	ctx.cached_beam_metrics = metrics
+	ctx.glyph.beam_metrics = metrics
 	return metrics
+end
+
+local function beam_strip_spacing(state, metrics)
+	local spacing = state.staff_spacing or 0
+	local height = math.abs(metrics.height or 0)
+	return height > 0 and height or spacing * 0.25, spacing * 0.3
+end
+
+local function beam_clearance(state, chord)
+	local root = rhythm.tuplet_root(chord.parent_tuplet)
+	local group = root and state.tuplets_by_id[root.id]
+	if not group or rhythm.beam_count_for_chord(chord) == 0 then
+		return nil
+	end
+
+	local first = math.max(group.start_index, state.first_visible_entry_index or 1)
+	local function beam_levels(entry)
+		local note = entry and entry.notes and entry.notes[1]
+		if stems.should_render_stem(note) and state.ctx.glyph.bboxes[note.stem] then
+			return rhythm.beam_count_for_chord(entry)
+		end
+		return 0
+	end
+
+	local function has_beam_neighbor(step)
+		local last = step < 0 and first or group.end_index
+		for i = state.current_position_index + step, last, step do
+			local entry = state.chords[i]
+			if not entry or entry.is_rest or (rhythm.beam_figure_for_chord(entry) or 0) < 8 then
+				return false
+			end
+			if beam_levels(entry) > 0 then
+				return true
+			end
+		end
+		return false
+	end
+	if not has_beam_neighbor(-1) and not has_beam_neighbor(1) then
+		-- An isolated run can be rendered with a flag.
+		return nil
+	end
+
+	state.beam_clearances = state.beam_clearances or {}
+	local clearance = state.beam_clearances[group.id]
+	if not clearance then
+		local levels = 1
+		for i = first, group.end_index do
+			levels = math.max(levels, beam_levels(state.chords[i]))
+		end
+		local height, gap = beam_strip_spacing(state, get_beam_glyph_metrics(state.ctx))
+		-- A secondary beam from a neighbor can reach past the primary beam at this stem.
+		clearance = levels * height + (levels - 1) * gap
+		state.beam_clearances[group.id] = clearance
+	end
+	return clearance, group.forced_direction
 end
 
 -- ─────────────────────────────────────
@@ -441,11 +496,7 @@ local function render_tuplet_beams(state, tuplet)
 	end)
 
 	local metrics = get_beam_glyph_metrics(state.ctx)
-	local beam_height = math.abs(metrics.height or 0)
-	if beam_height == 0 then
-		beam_height = (state.staff_spacing or 0) * 0.25
-	end
-	local beam_gap = (state.staff_spacing or 0) * 0.3
+	local beam_height, beam_gap = beam_strip_spacing(state, metrics)
 	local direction = bucket.direction or "up"
 	local align_y = "top"
 	local flagged_singleton_runs = {}
@@ -1027,6 +1078,7 @@ end
 return {
 	record_tuplet_beam_note = record_tuplet_beam_note,
 	record_tuplet_break = record_tuplet_break,
+	beam_clearance = beam_clearance,
 	render_tuplet_beams = render_tuplet_beams,
 	finalize_tuplet = finalize_tuplet,
 	handle_tuplets = handle_tuplets,

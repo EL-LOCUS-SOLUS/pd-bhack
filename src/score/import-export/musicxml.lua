@@ -1,4 +1,5 @@
 local constants = require("score/score-objects/constants")
+local chord_data = require("score/functions/chords")
 local utils = require("score/functions/utils")
 local importer = require("score/import-export/musicxml-import")
 
@@ -94,6 +95,17 @@ local function append_dots_and_tuplet(xml_lines, entry)
 		table.insert(xml_lines, "<dot/>")
 	end
 	append_tuplet(xml_lines, entry)
+end
+
+local function append_notations(xml_lines, marks, tremolo)
+	local content = marks and table.concat(marks) or ""
+	local strokes = chord_data.tremolo_strokes(tremolo)
+	if strokes then
+		content = content .. ('<ornaments><tremolo type="single">%d</tremolo></ornaments>'):format(strokes)
+	end
+	if content ~= "" then
+		table.insert(xml_lines, "<notations>" .. content .. "</notations>")
+	end
 end
 
 local function number_ranges(ranges, name, add_marks)
@@ -291,9 +303,8 @@ function M.export_voice(measures, path, slurs, hairpins)
 						)
 					end
 					append_dots_and_tuplet(xml_lines, entry)
-					local slur_marks = slurs_by_entry[entry_index]
-					if note_index == 1 and slur_marks then
-						table.insert(xml_lines, "<notations>" .. table.concat(slur_marks) .. "</notations>")
+					if note_index == 1 then
+						append_notations(xml_lines, slurs_by_entry[entry_index], entry.tremolo)
 					end
 					table.insert(xml_lines, "</note>")
 				end

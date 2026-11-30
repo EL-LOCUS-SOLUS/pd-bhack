@@ -1,4 +1,5 @@
 local constants = require("score/score-objects/constants")
+local chord_data = require("score/functions/chords")
 local utils = require("score/functions/utils")
 local geometry = require("score/functions/geometry")
 local rhythm = require("score/functions/rhythm")
@@ -843,15 +844,85 @@ local function render_ledgers(state)
 	return state
 end
 
-local function render_stems_and_flags(state)
-	utils.log("render_stems_and_flags", 2)
-	if not (state.ctx.render_tree or state.ctx.render_stems) then
-		return state
+local function render_tremolo(state, direction, stem_note, stem_metrics)
+	local chord = state.current_chord
+	local strokes = chord_data.tremolo_strokes(chord.tremolo)
+	if not strokes then
+		return
 	end
 
+	if not stem_metrics and not chord.forced_stem_direction then
+		-- Put stemless tremolos on the staff-facing side of their noteheads.
+		local offset = 0
+		for _, note in ipairs(chord.notes) do
+			local placement = state.note_placements[note]
+			offset = offset + placement.y - placement.staff.center
+		end
+		direction = offset > 0 and "up" or "down"
+	end
+
+	local ctx = state.ctx
+	local up = direction == "up"
+	local sign = up and -1 or 1
+	local align_y = up and "bottom" or "top"
+	local glyph = strokes <= 5 and ("tremolo" .. strokes) or "tremolo1"
+	local repeats = strokes <= 5 and 1 or strokes
+	local metrics = render_utils.glyph_metrics(ctx, glyph, 0, "center", align_y)
+	if not metrics then
+		return
+	end
+
+	local x = stem_metrics and stem_metrics.anchor_x or state.notehead_center_x
+	local gap = state.staff_spacing * 0.35
+	local head_edge = up and state.notehead_min_y or state.notehead_max_y
+	local y = (head_edge or state.staff.center) + sign * gap
+	if stem_metrics then
+		local clearance = gap
+		local beam_depth, beam_direction = tuplets.beam_clearance(state, chord)
+		if beam_depth then
+			if beam_direction and beam_direction ~= direction then
+				-- A beam on the opposite side may reach back across the stem base.
+				y = sign * math.max(sign * y, sign * stem_metrics.anchor_y + beam_depth + gap)
+			else
+				clearance = clearance + beam_depth
+			end
+		else
+			local flag = stems.resolve_flag_glyph(stem_note, direction)
+			local flag_metrics = flag and render_utils.glyph_metrics(ctx, flag, 0)
+			clearance = clearance + (flag_metrics and flag_metrics.height or 0)
+		end
+		local height = metrics.height * repeats
+		local spare_room = sign * (stem_metrics.flag_anchor_y - y) - height - clearance
+		y = y + sign * math.max(0, spare_room * 0.5)
+		local extension = stems.extend_stem(ctx, stem_metrics, direction, y + sign * (height + clearance))
+		if extension then
+			state.notes_svg[#state.notes_svg + 1] = "  " .. extension
+		end
+	end
+
+	local fragments = {}
+	for i = 1, repeats do
+		local anchor_y = y + sign * (i - 1) * metrics.height
+		local chunk, bounds = render_utils.glyph_group(ctx, glyph, x, anchor_y, "center", align_y, "#000000")
+		if chunk then
+			fragments[#fragments + 1] = chunk
+		end
+		update_bounds_with_glyph(state, x, bounds)
+	end
+	if #fragments > 0 then
+		state.notes_svg[#state.notes_svg + 1] = '  <g class="tremolo">\n' .. table.concat(fragments, "\n") .. "\n  </g>"
+	end
+end
+
+local function render_stems_and_flags(state)
+	utils.log("render_stems_and_flags", 2)
 	local chord = state.current_chord
 	local clef_key = (state.ctx.clef and state.ctx.clef.config and state.ctx.clef.config.key) or "g"
 	local direction = rhythm.ensure_chord_stem_direction(clef_key, chord)
+	if not (state.ctx.render_tree or state.ctx.render_stems) then
+		render_tremolo(state, direction)
+		return state
+	end
 
 	local minnote = chord.notes[1]
 	local maxnote = chord.notes[1]
@@ -902,21 +973,16 @@ local function render_stems_and_flags(state)
 		return nil
 	end
 
-	local stem_note, stem, stem_metrics
-	if direction == "up" then
-		local stem_x = clustered_stem_anchor(maxnote, direction)
-		stem, stem_metrics = stems.render_stem(state.ctx, maxnote, state.note_head_metrics[maxnote], direction, stem_x)
-		stem_note = maxnote
-	else
-		local stem_x = clustered_stem_anchor(minnote, direction)
-		stem, stem_metrics = stems.render_stem(state.ctx, minnote, state.note_head_metrics[minnote], direction, stem_x)
-		stem_note = minnote
-	end
+	local stem_note = direction == "up" and maxnote or minnote
+	local stem_x = clustered_stem_anchor(stem_note, direction)
+	local stem, stem_metrics =
+		stems.render_stem(state.ctx, stem_note, state.note_head_metrics[stem_note], direction, stem_x)
 
 	if stem then
 		table.insert(state.notes_svg, "  " .. stem)
 		state.stem_metrics_by_note[stem_note] = stem_metrics
 	end
+	render_tremolo(state, direction, stem_note, stem_metrics)
 	if stem_metrics then
 		for _, note in ipairs(chord.notes) do
 			note.stem_anchor_x = stem_metrics.anchor_x or stem_note.stem_anchor_x

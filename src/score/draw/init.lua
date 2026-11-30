@@ -1,4 +1,5 @@
 local utils = require("score/functions/utils")
+local chord_data = require("score/functions/chords")
 local time = require("score/draw/time")
 local notes = require("score/draw/notes")
 local dynamics = require("score/draw/dynamics")
@@ -81,7 +82,7 @@ local function chord_to_blueprint(chord)
 	if not chord then
 		return nil
 	end
-	local blueprint = { name = chord.name, notes = {} }
+	local blueprint = { name = chord.name, notes = {}, tremolo = chord.tremolo }
 	for _, note in ipairs(chord.notes or {}) do
 		local notehead_name = nil
 		if note.has_explicit_notehead and type(note.notehead) == "string" then
@@ -486,25 +487,10 @@ local function place_chord(state, chord, index, x)
 	return state.recorded_bounds
 end
 
-local function shallow_copy(source)
-	local copy = {}
-	for key, value in pairs(source) do
-		copy[key] = value
-	end
-	return copy
-end
-
 local function measure_chord(state, chord, index)
 	-- Placement writes coordinates and sorts notes. Keep those changes in the
 	-- drawing pass so playback and offscreen chords retain their original data.
-	local sample = shallow_copy(chord)
-	if chord.notes then
-		sample.notes = {}
-		for i, note in ipairs(chord.notes) do
-			sample.notes[i] = shallow_copy(note)
-			sample.notes[i].chord = sample
-		end
-	end
+	local sample = chord_data.copy_with_notes(chord)
 	-- Reserve space for a dynamic even if this chord starts a new page.
 	state.previous_chord_dynamic_glyph = nil
 	return place_chord(state, sample, index, 0)

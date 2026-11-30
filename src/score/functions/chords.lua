@@ -1,7 +1,6 @@
 local pitch = require("score/functions/pitch")
 
-local note_fields =
-	{ "notehead", "articulation", "accidental_glyph", "notehead_parentheses", "tie_start", "tie_stop", "midi" }
+local note_fields = { "notehead", "articulation", "accidental_glyph", "notehead_parentheses", "midi" }
 local chord_fields = {
 	"noteheads",
 	"articulations",
@@ -17,6 +16,11 @@ local function note_record(value)
 	return type(value) == "table" and (value.pitch or value.raw or value.note) ~= nil
 end
 
+local function tremolo_strokes(value)
+	local strokes = math.tointeger(value)
+	return strokes and strokes > 0 and strokes or nil
+end
+
 local function note(value)
 	local spec = type(value) == "table" and value or { pitch = value }
 	local name = spec.pitch or spec.raw or spec.note or spec[1]
@@ -24,7 +28,12 @@ local function note(value)
 		return nil, "expected a valid pitch such as C4"
 	end
 
-	local result = { type = "note", pitch = name }
+	local result = {
+		type = "note",
+		pitch = name,
+		tie_start = spec.tie_start or false,
+		tie_stop = spec.tie_stop or false,
+	}
 	for _, field in ipairs(note_fields) do
 		result[field] = spec[field]
 	end
@@ -50,6 +59,7 @@ local function chord(value)
 			for _, field in ipairs(chord_fields) do
 				result[field] = value[field]
 			end
+			result.tremolo = tremolo_strokes(value.tremolo)
 		elseif type(value[1]) == "string" and type(value[2]) == "table" and not note_record(value[2]) then
 			entries, result.name = value[2], value[1]
 		end
@@ -94,4 +104,30 @@ local function sequence(value)
 	return result
 end
 
-return { note = note, chord = chord, sequence = sequence }
+local function shallow_copy(source)
+	local copy = {}
+	for key, value in pairs(source) do
+		copy[key] = value
+	end
+	return copy
+end
+
+local function copy_with_notes(chord)
+	local copy = shallow_copy(chord)
+	if chord.notes then
+		copy.notes = {}
+		for i, note in ipairs(chord.notes) do
+			copy.notes[i] = shallow_copy(note)
+			copy.notes[i].chord = copy
+		end
+	end
+	return copy
+end
+
+return {
+	note = note,
+	chord = chord,
+	sequence = sequence,
+	copy_with_notes = copy_with_notes,
+	tremolo_strokes = tremolo_strokes,
+}

@@ -28,6 +28,7 @@ local function chord_to_blueprint(chord)
 	local blueprint = { name = chord.name, notes = {} }
 	blueprint.dynamic = chord.dynamic
 	blueprint.articulations = chord.articulations
+	blueprint.tremolo = chord.tremolo
 	for _, note in ipairs(chord.notes or {}) do
 		local notehead_name = nil
 		if note.has_explicit_notehead then
@@ -61,6 +62,7 @@ local function instantiate_chord_blueprint(blueprint, entry_info, target)
 	local chord_spec = {
 		notes = note_specs,
 		articulations = blueprint.articulations,
+		tremolo = blueprint.tremolo,
 		dynamic = blueprint.dynamic,
 	}
 

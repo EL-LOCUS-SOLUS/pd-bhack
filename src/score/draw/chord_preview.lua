@@ -41,7 +41,7 @@ local function render_preview(chord, width, height, clef)
 			clef = clef,
 			render_tree = false,
 			paginate_chords = true,
-			chords = { { notes = notes, noteheads = noteheads } },
+			chords = { { notes = notes, noteheads = noteheads, tremolo = chord.tremolo } },
 			draw = true,
 		})
 	else
