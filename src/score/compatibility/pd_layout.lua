@@ -1,5 +1,6 @@
 local constants = require("score/score-objects/constants")
 local render_preview = require("score/draw/chord_preview")
+local pd_theme = require("score/compatibility/pd_theme")
 local clef_keys = { "g", "f", "c", "percussion", "gf", "gg", "ff", "ggf", "gff", "ggff" }
 local clef_names = { g = "Treble", f = "Bass", c = "Alto", percussion = "Percussion" }
 local PREVIEW_HEIGHT = 52
@@ -103,9 +104,7 @@ local function paint_preview(object, g, chord)
 	end
 	local staff_size = constants.DEFAULT_STAFF_SIZE * (height / PREVIEW_HEIGHT)
 	object.svg = object.svg or render_preview(chord, width, height, object.current_clef_key, staff_size)
-	g:set_color(247, 247, 247)
-	g:fill_all()
-	g:draw_svg(object.svg, 0, 0)
+	pd_theme.paint_score(g, object.svg)
 end
 
 -- ─────────────────────────────────────

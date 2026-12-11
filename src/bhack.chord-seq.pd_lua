@@ -2,6 +2,7 @@ local b_chords = pd.Class:new():register("bhack.chord-seq")
 local bhack = require("bhack")
 local chord_data = require("score/functions/chords")
 local pd_layout = require("score/compatibility/pd_layout")
+local pd_theme = require("score/compatibility/pd_theme")
 
 pd_layout.install(b_chords, true)
 
@@ -392,18 +393,16 @@ end
 
 -- ─────────────────────────────────────
 function b_chords:paint(g)
-	g:set_color(240, 240, 240)
-	g:fill_all()
-	g:draw_svg(self.svg, 0, 0)
+	pd_theme.paint_score(g, self.svg)
 end
 
 -- ─────────────────────────────────────
 function b_chords:paint_layer_2(g)
 	local padding = 4
+	pd_theme.set_foreground(g)
 
 	if self.is_playing then
 		local triangle_size = 5
-		g:set_color(0, 200, 0)
 		local points = {
 			{ x = padding, y = padding },
 			{ x = padding, y = padding + triangle_size },
@@ -419,7 +418,6 @@ function b_chords:paint_layer_2(g)
 	else
 		local rect_width = 1
 		local rect_height = 5
-		g:set_color(0, 0, 200)
 		g:fill_rect(padding, padding, rect_width, rect_height)
 		g:fill_rect(padding + rect_width + 2, padding, rect_width, rect_height)
 	end
@@ -430,7 +428,6 @@ function b_chords:paint_layer_2(g)
 		local min_pos = math.min(padding, math.max(0, self.width - padding))
 		local max_pos = math.max(0, self.width - padding)
 		pos = math.max(min_pos, math.min(pos, max_pos))
-		g:set_color(180, 75, 75)
 		g:fill_rect(math.max(0, pos - 0.5), padding, 1, self.height - (padding * 2))
 	end
 end

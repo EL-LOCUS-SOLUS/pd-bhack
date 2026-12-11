@@ -4,6 +4,7 @@ local n2m = require("bhack").utils.n2m
 local chord_data = require("score/functions/chords")
 local score_notes = require("score/score-objects/note")
 local pd_layout = require("score/compatibility/pd_layout")
+local pd_theme = require("score/compatibility/pd_theme")
 local output_parts = require("score/compatibility/pd_voice_output")
 local hairpin_types = require("score/score-objects/constants").HAIRPIN_TYPES
 local RENDER_MEASURE_COUNT = 4
@@ -1009,18 +1010,16 @@ function b_voice:paint(g)
 		error("Error generating SVG")
 	end
 
-	g:set_color(247, 247, 247)
-	g:fill_all()
-	g:draw_svg(self.svg, 0, 0)
+	pd_theme.paint_score(g, self.svg)
 end
 
 -- ─────────────────────────────────────
 function b_voice:paint_layer_2(g)
 	local padding = PLAYBAR_PADDING
+	pd_theme.set_foreground(g)
 
 	if self.is_playing then
 		local triangle_size = 5
-		g:set_color(0, 200, 0)
 		local points = {
 			{ x = padding, y = padding },
 			{ x = padding, y = padding + triangle_size },
@@ -1036,7 +1035,6 @@ function b_voice:paint_layer_2(g)
 	else
 		local rect_width = 1
 		local rect_height = 5
-		g:set_color(0, 0, 200)
 		g:fill_rect(padding, padding, rect_width, rect_height)
 		g:fill_rect(padding + rect_width + 2, padding, rect_width, rect_height)
 	end
@@ -1044,7 +1042,6 @@ function b_voice:paint_layer_2(g)
 	local entry = self.entry or self.timeline.playable[self.playbar_entry_index]
 	local bounds = entry and self.rendered_chords[entry.chord]
 	if bounds and self.height > padding * 2 then
-		g:set_color(180, 75, 75)
 		local pos = math.min(bounds.playbar_x, self.width - padding)
 		g:fill_rect(math.max(0, pos - 0.5), padding, 1, self.height - (padding * 2))
 	end

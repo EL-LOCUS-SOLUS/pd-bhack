@@ -1,5 +1,6 @@
 local b_bpf = pd.Class:new():register("bhack.bpf")
 local bhack = require("bhack")
+local pd_theme = require("score/compatibility/pd_theme")
 
 --╭─────────────────────────────────────╮
 --│           Object Creator            │
@@ -38,8 +39,7 @@ end
 -- ─────────────────────────────────────
 -- Layer 1: Draw BPF lines
 function b_bpf:paint(g)
-	g:set_color(240, 240, 240)
-	g:fill_all()
+	pd_theme.fill_background(g)
 
 	local w, h = self:get_size()
 	local margin = 5
@@ -50,7 +50,7 @@ function b_bpf:paint(g)
 		return
 	end
 
-	g:set_color(240, 0, 0)
+	pd_theme.set_foreground(g)
 	for i = 2, #self.points do
 		local x0 = margin + self.points[i - 1][1] * inner_w
 		local y0 = margin + (1 - self.points[i - 1][2]) * inner_h
@@ -69,7 +69,7 @@ function b_bpf:paint_layer_2(g)
 	local margin = 5
 	local inner_w = w - 2 * margin
 	local inner_h = h - 2 * margin
-	g:set_color(0, 0, 0) -- black border
+	pd_theme.set_foreground(g)
 	g:stroke_rect(margin, margin, inner_w, inner_h, 1)
 	if not self.mouse_x or not self.mouse_y then
 		return
@@ -106,12 +106,10 @@ function b_bpf:paint_layer_2(g)
 	end
 
 	if px and py then
-		g:set_color(200, 0, 0)
 		g:fill_ellipse(px - 2, py - 2, 4, 4)
 	end
 
 	-- draw normalized x/y
-	g:set_color(0, 0, 0)
 	local text = string.format("x: %.5f\ny: %.5f", self.mouse_x, self.mouse_y)
 	g:draw_text(text, 5 + 1, 5 + 1, 100, 4)
 end
