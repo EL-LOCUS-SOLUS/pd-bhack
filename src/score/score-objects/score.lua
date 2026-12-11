@@ -331,7 +331,7 @@ function Score:set_render_measure_count(count)
 end
 
 -- ─────────────────────────────────────
-function Score:set_current_measure_position(position)
+function Score:set_current_measure_position(position, first_entry_index)
 	local pos = math.tointeger(position) or tonumber(position) or 1
 	if not pos or pos < 1 then
 		pos = 1
@@ -348,7 +348,7 @@ function Score:set_current_measure_position(position)
 
 	if self.ctx then
 		self.ctx.current_measure_position = pos
-		self.ctx.current_entry_start_index = start_entry_index
+		self.ctx.current_entry_start_index = first_entry_index or start_entry_index
 		self.ctx.force_time_signature = true
 	end
 end

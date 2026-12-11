@@ -615,6 +615,10 @@ local function draw_sequence(ctx, chords, spacing_sequence, measure_meta, chord_
 		local start_meta = measure_meta[start_measure_position]
 		start_meta.show_time_signature = true
 		start_meta.time_signature_rendered = false
+		-- Keep the measure header when the view starts inside a measure.
+		if state.entry_lookup[start_entry_index] == start_meta then
+			state.start_lookup[start_entry_index] = start_meta
+		end
 	end
 	if start_entry_index > state.total_entries then
 		return finalize_svg_groups(state)

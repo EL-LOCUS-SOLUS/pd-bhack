@@ -8,6 +8,7 @@ local output_parts = require("score/compatibility/pd_voice_output")
 local hairpin_types = require("score/score-objects/constants").HAIRPIN_TYPES
 local RENDER_MEASURE_COUNT = 4
 local RENDER_MEASURE_STEP = 2
+local PLAYBAR_PADDING = 4
 
 pd_layout.install(b_voice)
 
@@ -193,7 +194,7 @@ function b_voice:playing_clock()
 		self.next_entry = self.next_entry + 1
 		self.previous_entry = self.entry
 		self.entry = entry
-		self:show_playback_entry(entry, tick)
+		self:show_playback_entry(entry)
 		self:midiout()
 		-- Outlet messages can synchronously stop, seek, or restart playback.
 		if self.entry ~= entry then
@@ -344,14 +345,28 @@ local function render_window_start(measure_index, total_measures)
 end
 
 -- ─────────────────────────────────────
-function b_voice:show_playback_entry(entry, tick)
+local function playbar_is_offscreen(self, bounds)
+	return not bounds or bounds.playbar_x > self.width - PLAYBAR_PADDING
+end
+
+local function move_render_window(self, start_measure)
+	local tick = window_start_tick(self) + self.playbar_position
+	self.current_measure = start_measure
+	self.playbar_position = tick - window_start_tick(self)
+	self.Score:set_current_measure_position(start_measure)
+end
+
+-- ─────────────────────────────────────
+function b_voice:show_playback_entry(entry)
 	local bounds = self.rendered_chords[entry.chord]
-	if not bounds or bounds.playbar_x > self.width * 0.9 then
+	if playbar_is_offscreen(self, bounds) then
+		self:refresh_score_view(self.svg)
+		return
+	end
+	if bounds.playbar_x > self.width * 0.9 then
 		local start_measure = render_window_start(entry.measure, #self.timeline.measure_starts)
 		if start_measure > self.current_measure then
-			self.current_measure = start_measure
-			self.playbar_position = tick - window_start_tick(self)
-			self.Score:set_current_measure_position(start_measure)
+			move_render_window(self, start_measure)
 			self:refresh_score_view()
 			return
 		end
@@ -403,6 +418,7 @@ local function build_full_score_svg(obj)
 	local score = obj.Score
 	local ctx = score.ctx
 	local original_measure_position = score.current_measure_position or (ctx.current_measure_position or 1)
+	local original_entry_start_index = ctx.current_entry_start_index
 	local original_width = ctx.width
 	local original_staff_width = ctx.staff and ctx.staff.width
 	local original_svg = obj.svg
@@ -435,7 +451,7 @@ local function build_full_score_svg(obj)
 		ctx.staff.width = original_staff_width
 	end
 	score:set_render_measure_count(original_render_measure_count)
-	score:set_current_measure_position(original_measure_position)
+	score:set_current_measure_position(original_measure_position, original_entry_start_index)
 	score:getsvg()
 	obj.svg = original_svg
 
@@ -449,11 +465,31 @@ end
 --╭─────────────────────────────────────╮
 --│           Object Methods            │
 --╰─────────────────────────────────────╯
-function b_voice:refresh_score_view(svg)
+local function draw_score_view(self, svg)
 	self.svg = svg or self.Score:getsvg()
 	self.rendered_chords = {}
 	for _, bounds in ipairs(self.Score.ctx.chords_rest_positions or {}) do
 		self.rendered_chords[bounds.chord] = bounds
+	end
+end
+
+function b_voice:refresh_score_view(svg)
+	draw_score_view(self, svg)
+	local entry = self.entry or self.timeline.playable[self.playbar_entry_index]
+	if entry and playbar_is_offscreen(self, self.rendered_chords[entry.chord]) then
+		local ctx = self.Score.ctx
+		if self.current_measure ~= entry.measure or entry.index < ctx.current_entry_start_index then
+			move_render_window(self, entry.measure)
+			draw_score_view(self)
+		end
+		-- A dense measure can fill the viewport on its own.
+		if
+			entry.index > ctx.current_entry_start_index
+			and playbar_is_offscreen(self, self.rendered_chords[entry.chord])
+		then
+			self.Score:set_current_measure_position(entry.measure, entry.index)
+			draw_score_view(self)
+		end
 	end
 	self:repaint()
 end
@@ -731,6 +767,8 @@ function b_voice:in_1_playbarpos(args)
 	if window_changed then
 		self.Score:set_current_measure_position(start_measure)
 		self:refresh_score_view()
+	elseif playbar_is_offscreen(self, self.rendered_chords[target.chord]) then
+		self:refresh_score_view(self.svg)
 	else
 		self:repaint(2)
 	end
@@ -776,7 +814,7 @@ function b_voice:in_1_stop()
 	local sounding = self.is_playing and self.entry
 	self.is_playing = false
 	reset_playback_position(self)
-	if self.current_measure ~= 1 then
+	if self.current_measure ~= 1 or self.Score.ctx.current_entry_start_index ~= 1 then
 		self.current_measure = 1
 		self.Score:set_current_measure_position(1)
 		self:refresh_score_view()
@@ -971,7 +1009,7 @@ end
 
 -- ─────────────────────────────────────
 function b_voice:paint_layer_2(g)
-	local padding = 4
+	local padding = PLAYBAR_PADDING
 
 	if self.is_playing then
 		local triangle_size = 5
