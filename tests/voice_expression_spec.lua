@@ -505,4 +505,73 @@ for _, event in ipairs(events) do
 	assert(event.notes[1].articulation == "staccato", "retain a note's own mark on a tied continuation")
 end
 
+_G.Path = function()
+	return { line_to = function() end, close = function() end }
+end
+local function assert_playbar_at_entry()
+	local x
+	voice:paint_layer_2({
+		set_color = function() end,
+		fill_path = function() end,
+		fill_rect = function(_, left, _, width, height)
+			if height > 5 then
+				x = left + width * 0.5
+			end
+		end,
+	})
+	local bounds = assert(voice.rendered_chords[voice.entry.chord], "the current chord must appear on the page")
+	assert(x and math.abs(x - bounds.playbar_x) < 0.001, "the playbar must track the current notehead")
+end
+
+local page_tree, page_chords = {}, {}
+for measure = 1, 8 do
+	local rhythm = {}
+	for beat = 1, (measure == 7 and 16 or 4) do
+		rhythm[beat] = 1
+		page_chords[#page_chords + 1] = { "C4" }
+	end
+	page_tree[measure] = { { 4, 4 }, rhythm }
+end
+dddd:new_from_table(source, { tree = page_tree, chords = page_chords, bpm = 15000 }):output(1)
+local page_timeline, first_svg = voice.timeline, voice.svg
+local pages, previous_svg = 1, first_svg
+local repainted_score
+function voice:repaint(layer)
+	if not layer then
+		repainted_score = true
+	end
+end
+midi = {}
+voice:in_1_midiplayback({ 1 })
+voice:in_1_play()
+for tick = 0, page_timeline.end_tick - 1 do
+	repainted_score = false
+	voice:playing_clock()
+	local next_entry = page_timeline.entries[voice.next_entry]
+	assert(voice.entry.tick <= tick and (not next_entry or next_entry.tick > tick), "play each onset on time")
+	assert(voice.playbar_position + page_timeline.measure_starts[voice.current_measure] == tick)
+	assert_playbar_at_entry()
+	if voice.svg ~= previous_svg then
+		assert(repainted_score, "repaint the score when the page turns")
+		pages = pages + 1
+		previous_svg = voice.svg
+	end
+end
+assert(pages >= 4 and voice.timeline == page_timeline, "turn at least three pages using the same playback timeline")
+voice:playing_clock()
+assert(not voice.is_playing and voice.svg == first_svg, "return to the first page at the end")
+assert(#midi == #page_chords * 2, "play and release every note across page turns")
+
+dddd:new_from_table(source, { tree = { page_tree[7] }, chords = page_chords, bpm = 15000 }):output(1)
+local opening_svg = voice.svg
+voice:in_1_playbarpos({ 16 })
+assert_playbar_at_entry()
+assert(voice.svg ~= opening_svg, "seeking to the end of a dense measure must update the page")
+voice:in_1_playbarpos({ 1 })
+assert_playbar_at_entry()
+assert(voice.svg == opening_svg, "seeking backward must reveal the beginning of the measure")
+voice:in_1_playbarpos({ 16 })
+voice:in_1_stop()
+assert(voice.svg == opening_svg, "reset the page when stopping inside the first measure")
+
 print("voice_expression_spec.lua: all tests passed")

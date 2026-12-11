@@ -1,4 +1,4 @@
-#N canvas 0 0 760 561 10;
+#N canvas 0 0 760 554 10;
 #X declare -lib xlab;
 #X obj 5 4 declare -lib xlab;
 #X obj 114 34 tabplay~ insignal;
@@ -19,6 +19,7 @@
 #X msg 110 111 ampfloor -60;
 #X msg 239 117 croptime 10;
 #X msg 239 183 delete;
+#X msg 297 192 zoom;
 #X connect 1 0 2 0;
 #X connect 1 0 2 1;
 #X connect 3 0 1 0;
@@ -33,3 +34,4 @@
 #X connect 16 0 15 0;
 #X connect 17 0 15 0;
 #X connect 18 0 9 0;
+#X connect 19 0 9 0;
