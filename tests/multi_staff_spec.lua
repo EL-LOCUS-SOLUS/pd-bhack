@@ -39,6 +39,9 @@ local function create(name, args)
 		set_size = function(self, w, h)
 			self.pd_width, self.pd_height = w, h
 		end,
+		get_size = function(self)
+			return self.pd_width, self.pd_height
+		end,
 		set_args = function(self, atoms)
 			self.saved_args = atoms
 		end,
@@ -234,6 +237,35 @@ for _, name in ipairs({ "bhack.voice", "bhack.chord-seq" }) do
 end
 
 local graphics = { set_color = function() end, fill_all = function() end, draw_svg = function() end }
+
+do
+	local object = create("bhack.voice", { 250, 80, 5, 8, "g", "-playchords" })
+	object:in_1_playbarpos({ 2 })
+	local timeline, entry, tick = object.timeline, object.entry, object.playbar_position
+	object.pd_width, object.pd_height = 400, 160
+	object:paint(graphics)
+	assert(object.svg:find('width="400.000" height="160.000"', 1, true))
+	near(object.Score.ctx.staff.spacing, 10)
+	assert(object.timeline == timeline and object.entry == entry and object.playbar_position == tick)
+	local x
+	object:paint_layer_2({
+		set_color = graphics.set_color,
+		fill_rect = function(_, left, _, width, height)
+			if height > 5 then
+				x = left + width * 0.5
+				assert(height == 152)
+			end
+		end,
+	})
+	near(x, object.rendered_chords[entry.chord].playbar_x)
+	local reopened = create("bhack.voice", object.saved_args)
+	assert(reopened.pd_width == 400 and reopened.pd_height == 160)
+	assert(reopened.Score.staff_size == 10 and reopened.clef_override == "g" and reopened.playchords_option)
+	object.pd_width, object.pd_height = 250, 80
+	object:paint(graphics)
+	near(object.Score.ctx.staff.spacing, 5)
+end
+
 for name, args in pairs({ ["bhack.note"] = { "C#4", "X" }, ["bhack.chord"] = { "E1", "C4", "G6" } }) do
 	local object = create(name, args)
 	object:paint(graphics)
@@ -256,6 +288,17 @@ for name, args in pairs({ ["bhack.note"] = { "C#4", "X" }, ["bhack.chord"] = { "
 	assert(table.concat(object.saved_args, " ", 3) == table.concat(args, " "))
 	local lines = lines_in(reopened.svg, "staff")
 	assert(#lines == 20 and lines[1] > 0 and lines[#lines] < reopened.pd_height)
+
+	reopened.pd_width, reopened.pd_height = 200, 104
+	reopened:paint(graphics)
+	assert(reopened.svg:find('width="200.000" height="104.000"', 1, true))
+	local resized_lines = lines_in(reopened.svg, "staff")
+	assert(#resized_lines == 20 and resized_lines[#resized_lines] < reopened.pd_height)
+	assert(resized_lines[2] - resized_lines[1] > lines[2] - lines[1])
+	choose_clef(reopened, "Bass")
+	local restored = create(name, reopened.saved_args)
+	assert(restored.pd_width == 200 and restored.pd_height == 104 and restored.current_clef_key == "f")
+	assert(table.concat(reopened.saved_args, " ", 6) == table.concat(args, " "))
 end
 
 print("multi_staff_spec.lua: all tests passed")

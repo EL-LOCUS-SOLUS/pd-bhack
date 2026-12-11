@@ -1,6 +1,30 @@
 local constants = require("score/score-objects/constants")
+local render_preview = require("score/draw/chord_preview")
 local clef_keys = { "g", "f", "c", "percussion", "gf", "gg", "ff", "ggf", "gff", "ggff" }
 local clef_names = { g = "Treble", f = "Bass", c = "Alto", percussion = "Percussion" }
+local PREVIEW_HEIGHT = 52
+
+-- ─────────────────────────────────────
+local function number_in_range(value, minimum)
+	local number = tonumber(value)
+	if number and number >= minimum and number < math.huge then
+		return number
+	end
+end
+
+-- ─────────────────────────────────────
+local function dimension(value)
+	local number = number_in_range(value, 1)
+	return number and math.floor(number)
+end
+
+local function object_size(object)
+	if object.get_size then
+		local width, height = object:get_size()
+		return dimension(width) or object.width, dimension(height) or object.height
+	end
+	return object.width, object.height
+end
 
 -- ─────────────────────────────────────
 local function set_clef(object, raw)
@@ -34,15 +58,54 @@ local function select_clef(object, index)
 end
 
 -- ─────────────────────────────────────
-local function initialize_preview(object, args)
-	if args and args[1] == "-clef" then
-		if set_clef(object, args[2]) then
-			return { table.unpack(args, 3) }
+local function initialize_preview(object, args, width)
+	args = args or {}
+	local height, index = PREVIEW_HEIGHT, 1
+	if args[index] == "-size" then
+		width, height = dimension(args[2]), dimension(args[3])
+		if not (width and height) then
+			object:error("Expected a positive width and height after -size")
+			return
 		end
-		return
+		index = 4
 	end
 	object.current_clef_key = "g"
-	return args or {}
+	if args[index] == "-clef" then
+		if not set_clef(object, args[index + 1]) then
+			return
+		end
+		index = index + 2
+	end
+	object.width, object.height = width, height
+	object:set_size(width, height)
+	return { table.unpack(args, index) }
+end
+
+local function save_preview_args(object, resized)
+	if object.get_args and object.set_args then
+		local previous = object:get_args()
+		local index = previous[1] == "-size" and 4 or 1
+		local first_pitch = previous[index] == "-clef" and index + 2 or index
+		local args = { "-clef", object.current_clef_key, table.unpack(previous, first_pitch) }
+		if resized or index == 4 then
+			args = { "-size", object.width, object.height, table.unpack(args) }
+		end
+		object:set_args(args)
+	end
+end
+
+local function paint_preview(object, g, chord)
+	local width, height = object_size(object)
+	if width ~= object.width or height ~= object.height then
+		object.width, object.height = width, height
+		object.svg = nil
+		save_preview_args(object, true)
+	end
+	local staff_size = constants.DEFAULT_STAFF_SIZE * (height / PREVIEW_HEIGHT)
+	object.svg = object.svg or render_preview(chord, width, height, object.current_clef_key, staff_size)
+	g:set_color(247, 247, 247)
+	g:fill_all()
+	g:draw_svg(object.svg, 0, 0)
 end
 
 -- ─────────────────────────────────────
@@ -53,11 +116,7 @@ local function install_preview(class)
 			return
 		end
 		self.svg = nil
-		if self.get_args and self.set_args then
-			local creation_args = self:get_args()
-			local first_pitch = creation_args[1] == "-clef" and 3 or 1
-			self:set_args({ "-clef", key, table.unpack(creation_args, first_pitch) })
-		end
+		save_preview_args(self)
 		self:repaint()
 	end
 
@@ -69,20 +128,6 @@ local function install_preview(class)
 
 		class.notation_clef = select_clef
 	end
-end
-
--- ─────────────────────────────────────
-local function number_in_range(value, minimum)
-	local number = tonumber(value)
-	if number and number >= minimum and number < math.huge then
-		return number
-	end
-end
-
--- ─────────────────────────────────────
-local function dimension(value)
-	local number = number_in_range(value, 1)
-	return number and math.floor(number)
 end
 
 -- ─────────────────────────────────────
@@ -136,7 +181,7 @@ local function initialize(object, score, args, default_width, default_height)
 end
 
 -- ─────────────────────────────────────
-local function redraw(object)
+local function layout_score(object)
 	local score = object.Score
 	score:layout(true)
 	if object.set_args then
@@ -149,6 +194,26 @@ local function redraw(object)
 		end
 		object:set_args(args)
 	end
+end
+
+local function sync_score_size(object)
+	local width, height = object_size(object)
+	if width == object.width and height == object.height then
+		return false
+	end
+
+	-- Scale by height, with the width limiting the staff in narrow boxes.
+	local scale = math.min(width, height) / math.min(object.width, object.height)
+	local score = object.Score
+	score.staff_size = score.staff_size * scale
+	object.width, object.height = width, height
+	score.w, score.h = width, height
+	layout_score(object)
+	return true
+end
+
+local function redraw(object)
+	layout_score(object)
 	object:refresh_score_view()
 end
 
@@ -235,6 +300,8 @@ return {
 	initialize = initialize,
 	install = install,
 	new_score_like = new_score_like,
+	sync_score_size = sync_score_size,
 	initialize_preview = initialize_preview,
 	install_preview = install_preview,
+	paint_preview = paint_preview,
 }

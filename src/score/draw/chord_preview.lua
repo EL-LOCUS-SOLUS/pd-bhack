@@ -16,15 +16,18 @@ local function fit_staff_size(score)
 		note_distance = math.max(note_distance, math.abs(y - center) / score.staff_size)
 	end
 	-- Leave room for clefs beyond the staves and for ledger lines around distant notes.
-	local size = (score.h * 0.5 - 2) / math.max(half_staff_height + 4, note_distance + 2)
+	local half_height = score.h * 0.5
+	local padding = math.min(2, half_height * 0.5)
+	local size = (half_height - padding) / math.max(half_staff_height + 4, note_distance + 2)
 	if size < score.staff_size then
 		score.staff_size = size
 		score:layout(true)
 	end
 end
 
-local function render_preview(chord, width, height, clef)
+local function render_preview(chord, width, height, clef, staff_size)
 	local score = notation.Score:new(width, height)
+	score.staff_size = staff_size or score.staff_size
 	score.staff_gap = 4
 	if chord then
 		local notes = {}

@@ -473,7 +473,7 @@ local function draw_score_view(self, svg)
 	end
 end
 
-function b_voice:refresh_score_view(svg)
+local function update_score_view(self, svg)
 	draw_score_view(self, svg)
 	local entry = self.entry or self.timeline.playable[self.playbar_entry_index]
 	if entry and playbar_is_offscreen(self, self.rendered_chords[entry.chord]) then
@@ -491,6 +491,10 @@ function b_voice:refresh_score_view(svg)
 			draw_score_view(self)
 		end
 	end
+end
+
+function b_voice:refresh_score_view(svg)
+	update_score_view(self, svg)
 	self:repaint()
 end
 
@@ -998,6 +1002,9 @@ end
 
 -- ─────────────────────────────────────
 function b_voice:paint(g)
+	if pd_layout.sync_score_size(self) then
+		update_score_view(self)
+	end
 	if self.svg == nil then
 		error("Error generating SVG")
 	end
@@ -1036,7 +1043,7 @@ function b_voice:paint_layer_2(g)
 
 	local entry = self.entry or self.timeline.playable[self.playbar_entry_index]
 	local bounds = entry and self.rendered_chords[entry.chord]
-	if bounds then
+	if bounds and self.height > padding * 2 then
 		g:set_color(180, 75, 75)
 		local pos = math.min(bounds.playbar_x, self.width - padding)
 		g:fill_rect(math.max(0, pos - 0.5), padding, 1, self.height - (padding * 2))
