@@ -229,12 +229,16 @@ end
 --╭─────────────────────────────────────╮
 --│           Object Methods            │
 --╰─────────────────────────────────────╯
-function b_chords:refresh_score_view()
+local function update_score_view(self)
 	local svg, position = self.Score:getsvg()
 	self.svg = svg
 	if self.last_valid_position then
 		self.last_valid_position = position
 	end
+end
+
+function b_chords:refresh_score_view()
+	update_score_view(self)
 	self:repaint()
 end
 
@@ -393,6 +397,9 @@ end
 
 -- ─────────────────────────────────────
 function b_chords:paint(g)
+	if pd_layout.sync_score_size(self) then
+		update_score_view(self)
+	end
 	pd_theme.paint_score(g, self.svg)
 end
 
@@ -424,7 +431,7 @@ function b_chords:paint_layer_2(g)
 
 	-- Keep the playbar aligned with the current entry and inside the object.
 	local pos = self.last_valid_position
-	if self.is_playing and pos then
+	if self.is_playing and pos and self.height > padding * 2 then
 		local min_pos = math.min(padding, math.max(0, self.width - padding))
 		local max_pos = math.max(0, self.width - padding)
 		pos = math.max(min_pos, math.min(pos, max_pos))

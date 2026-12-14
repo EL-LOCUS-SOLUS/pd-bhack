@@ -144,7 +144,15 @@ local paged = setmetatable({
 	Score = notation,
 	width = 130,
 	height = 80,
-	set_size = function() end,
+	set_size = function(self, width, height)
+		self.pd_width, self.pd_height = width, height
+	end,
+	get_size = function(self)
+		return self.pd_width, self.pd_height
+	end,
+	set_args = function(self, args)
+		self.saved_args = args
+	end,
 	playclock = { delay = function() end },
 	clear_after_play = { delay = function() end },
 	outlet = function(_, outlet, _, atoms)
@@ -187,6 +195,21 @@ assert(#notation.ctx.chords_rest_positions == #chords, "a wider object must fit 
 assert(paged.entry.index == #chords, "resizing must keep the active chord")
 assert_playbar_at_notehead_edge(notation.ctx.chords_rest_positions[#chords])
 paged:in_1_size({ 130, 80 })
+
+local graphics = { set_color = function() end, fill_all = function() end, draw_svg = function() end }
+local staff_size, active_entry, repaints_before_resize = notation.staff_size, paged.entry, page_repaints
+paged.pd_width, paged.pd_height = 800, 160
+paged:paint(graphics)
+assert(paged.svg:find('width="800.000" height="160.000"', 1, true), "paint must use the host's resized dimensions")
+assert(notation.staff_size == staff_size * 2, "dragging the box must scale the staff")
+local args = paged.saved_args
+assert(args[1] == 800 and args[2] == 160 and args[3] == notation.staff_size, "save the new dimensions and staff size")
+assert(paged.entry == active_entry and page_repaints == repaints_before_resize, "resize within the current paint")
+assert_playbar_at_notehead_edge(notation.ctx.chords_rest_positions[#chords])
+paged.pd_width, paged.pd_height = 130, 80
+paged:paint(graphics)
+assert(notation.staff_size == staff_size, "dragging back must restore the staff scale")
+
 paged:playing_clock()
 paged:clear_playbar()
 paged:in_1_play()
